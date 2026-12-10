@@ -3,20 +3,26 @@
 // pseudo-beat, animated only while music is actually playing.
 
 import { persist, store } from '../state';
+import { barGradient, getSkin } from '../skins';
 
 export const VIS_W = 76;
 export const VIS_H = 16;
 const BARS = 19; // 3px bar + 1px gap
 const FPS = 30;
 
-// Bar colours from bottom (index 0) to top, green → yellow → red.
-const BAR_COLORS = [
-  '#18a018', '#20b020', '#30c020', '#40d020', '#58d818', '#78e010', '#98e010', '#b8e000',
-  '#d0d800', '#e0c000', '#e8a800', '#f09000', '#f07000', '#f05000', '#e83018', '#e01818',
-];
-const PEAK_COLOR = '#c8c8d8';
-const GRID_COLOR = '#18181f';
-const SCOPE_COLORS = ['#ffe070', '#f0c040', '#e09830', '#c86820'];
+let skinId = '';
+let barColors: string[] = [];
+
+/** Current skin's visualizer colours (bar gradient cached per skin). */
+function colors() {
+  const id = store.get().skin;
+  const skin = getSkin(id);
+  if (id !== skinId) {
+    skinId = id;
+    barColors = barGradient(skin.vis.bars, VIS_H);
+  }
+  return { ...skin.vis, barColors };
+}
 
 export function mountVisualizer(canvas: HTMLCanvasElement) {
   canvas.width = VIS_W;
@@ -33,7 +39,7 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
   function grid() {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, VIS_W, VIS_H);
-    ctx.fillStyle = GRID_COLOR;
+    ctx.fillStyle = colors().grid;
     for (let y = 1; y < VIS_H; y += 2) for (let x = 1; x < VIS_W; x += 2) ctx.fillRect(x, y, 1, 1);
   }
 
@@ -62,23 +68,25 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
   }
 
   function drawBars() {
+    const c = colors();
     grid();
     for (let i = 0; i < BARS; i++) {
       const x = i * 4;
       const h = Math.round(levels[i] * VIS_H);
       for (let row = 0; row < h; row++) {
-        ctx.fillStyle = BAR_COLORS[row];
+        ctx.fillStyle = c.barColors[row];
         ctx.fillRect(x, VIS_H - 1 - row, 3, 1);
       }
       const py = VIS_H - 1 - Math.min(VIS_H - 1, Math.round(peaks[i] * VIS_H));
       if (peaks[i] > 0.02) {
-        ctx.fillStyle = PEAK_COLOR;
+        ctx.fillStyle = c.peak;
         ctx.fillRect(x, py, 3, 1);
       }
     }
   }
 
   function drawScope() {
+    const c = colors();
     grid();
     const amp = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.3)) * (0.6 + 0.4 * Math.random());
     let prevY = -1;
@@ -89,7 +97,7 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
         Math.sin(x * 1.7 + t * 31) * 0.15 +
         (Math.random() - 0.5) * 0.12;
       const y = Math.max(0, Math.min(VIS_H - 1, Math.round(VIS_H / 2 + v * amp * (VIS_H / 2))));
-      ctx.fillStyle = SCOPE_COLORS[Math.min(3, Math.abs(y - VIS_H / 2) >> 1)];
+      ctx.fillStyle = c.scope[Math.min(3, Math.abs(y - VIS_H / 2) >> 1)];
       // Connect to the previous sample so it reads as a line.
       const from = prevY < 0 ? y : prevY;
       const top = Math.min(from, y);

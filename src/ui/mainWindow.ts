@@ -2,6 +2,7 @@ import { logout } from '../auth';
 import { controls } from '../spotify/player';
 import { formatTime, persist, store, type State } from '../state';
 import { drawTime, TIME_H, TIME_W } from './lcdFont';
+import { getSkin, SKINS, swatchGradient } from '../skins';
 import { mountVisualizer, VIS_H, VIS_W } from './visualizer';
 import prevIcon from '../assets/prev.svg?raw';
 import playIcon from '../assets/play.svg?raw';
@@ -12,7 +13,6 @@ import ejectIcon from '../assets/eject.svg?raw';
 import repeatIcon from '../assets/repeat.svg?raw';
 import logoIcon from '../assets/logo.svg?raw';
 
-const LCD = { on: '#00e000', ghost: '#0b2a0b' };
 const IDLE_TEXT = 'WINAMP-STYLE PLAYER FOR SPOTIFY';
 
 const html = /* html */ `
@@ -67,6 +67,15 @@ const html = /* html */ `
     <button class="toggle shuffle" title="Shuffle (S)"><i class="led"></i>SHUFFLE</button>
     <button class="toggle repeat" title="Repeat (R)"><i class="led"></i>${repeatIcon}<b class="one">1</b></button>
     <div class="logo" title="Winamp-style player for Spotify">${logoIcon}</div>
+
+    <div class="skins">
+      <span class="skins-label">SKIN</span>
+      ${SKINS.map(
+        (k) =>
+          `<button class="skin-swatch" data-skin="${k.id}" title="${k.name}" aria-label="${k.name} skin" style="--sw:${swatchGradient(k)}"></button>`,
+      ).join('')}
+      <span class="skin-name"></span>
+    </div>
   </div>
 `;
 
@@ -302,7 +311,7 @@ export function mountMainWindow(root: HTMLElement) {
     const noTime = !s.track || s.stopped;
     const remaining = s.timeMode === 'remaining' && !noTime;
     const shown = remaining ? s.durationMs - s.positionMs : s.positionMs;
-    drawTime(timeCtx, noTime ? 0 : shown, remaining, LCD, !s.track);
+    drawTime(timeCtx, noTime ? 0 : shown, remaining, getSkin(s.skin).lcd, !s.track);
     shadeInfo.textContent = s.track ? `${remaining ? '-' : ''}${formatTime(noTime ? 0 : shown)}` : '';
 
     playInd.dataset.state = !s.track || s.stopped ? 'stopped' : s.paused ? 'paused' : 'playing';
@@ -316,15 +325,28 @@ export function mountMainWindow(root: HTMLElement) {
     const vol = $('.volume');
     vol.style.setProperty('--vol-hue', String(Math.round(120 - s.volume * 120)));
 
+    win.querySelectorAll<HTMLElement>('.skin-swatch').forEach((b) => b.classList.toggle('active', b.dataset.skin === s.skin));
+    $('.skin-name').textContent = getSkin(s.skin).name.toUpperCase();
+
     seek.render();
     volume.render();
   });
+
+  win.querySelectorAll<HTMLElement>('.skin-swatch').forEach((b) =>
+    b.addEventListener('click', () => setSkin(b.dataset.skin!)),
+  );
 }
 
 export function togglePlaylist(force?: boolean) {
   const playlistOpen = force ?? !store.get().playlistOpen;
   store.set({ playlistOpen });
   persist('wa.playlistOpen', playlistOpen);
+}
+
+export function setSkin(id: string) {
+  const skin = getSkin(id).id;
+  store.set({ skin });
+  persist('wa.skin', skin);
 }
 
 export function toggleScale() {
