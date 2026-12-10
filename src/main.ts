@@ -1,0 +1,85 @@
+import './styles/skin.css';
+import { handleCallback, hasClientId, isLoggedIn, onAuthLost, scheduleRefresh } from './auth';
+import { onRateLimit } from './spotify/api';
+import { controls, initPlayer, reportError } from './spotify/player';
+import { showMessage, store } from './state';
+import { mountMainWindow, togglePlaylist, toggleScale } from './ui/mainWindow';
+import { mountPlaylist, reloadPlaylists } from './ui/playlist';
+
+function mountUi() {
+  const stage = document.getElementById('stage')!;
+  mountMainWindow(stage);
+  mountPlaylist(stage);
+  store.subscribe((s) => stage.style.setProperty('--scale', String(s.scale)));
+}
+
+function bindKeys() {
+  window.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('input, select, textarea')) return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      toggleScale();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const s = store.get();
+    switch (e.key.toLowerCase()) {
+      case 'z': controls.prev(); break;
+      case 'x': controls.play(); break;
+      case 'c': controls.pause(); break;
+      case 'v': controls.stop(); break;
+      case 'b': controls.next(); break;
+      case 'l': togglePlaylist(true); break;
+      case 's': controls.toggleShuffle(); break;
+      case 'r': controls.cycleRepeat(); break;
+      case 'arrowleft': if (s.track) controls.seek(s.positionMs - 5000); break;
+      case 'arrowright': if (s.track) controls.seek(s.positionMs + 5000); break;
+      case 'arrowup': controls.setVolume(s.volume + 0.05); break;
+      case 'arrowdown': controls.setVolume(s.volume - 0.05); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+}
+
+async function boot() {
+  mountUi();
+  bindKeys();
+
+  if (!hasClientId()) {
+    showMessage('Set VITE_SPOTIFY_CLIENT_ID in .env.local and restart the dev server', 'error');
+    return;
+  }
+
+  try {
+    await handleCallback();
+  } catch (err) {
+    showMessage(`Login failed: ${(err as Error).message} - click to retry`, 'error', { action: 'login' });
+    return;
+  }
+
+  if (!isLoggedIn()) {
+    showMessage('Press play or click here to log in with Spotify', 'error', { action: 'login' });
+    return;
+  }
+
+  store.set({ authed: true });
+  scheduleRefresh();
+  onAuthLost(() => {
+    store.set({ authed: false });
+    showMessage('Session expired - click here to log in', 'error', { action: 'login' });
+  });
+  onRateLimit((sec) => showMessage(`Rate limited by Spotify - retrying in ${sec}s`, 'info', { ms: sec * 1000 }));
+
+  reloadPlaylists();
+  try {
+    await initPlayer();
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+boot();

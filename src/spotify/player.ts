@@ -1,0 +1,303 @@
+import { AuthError, getAccessToken, isLoggedIn, login } from '../auth';
+import { clearMessage, persist, showMessage, store, type Repeat } from '../state';
+import { ApiError, getPlaylistTracks, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
+
+const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
+const PLAYER_NAME = 'Winamp';
+const REPEAT_MODES: Repeat[] = ['off', 'context', 'track'];
+
+let player: Spotify.Player | null = null;
+let activated = false;
+
+// Smooth local clock: last known position from the SDK + time elapsed since.
+let basePosition = 0;
+let baseAt = performance.now();
+
+function setBase(positionMs: number) {
+  basePosition = positionMs;
+  baseAt = performance.now();
+}
+
+function loadSdk(): Promise<void> {
+  if (window.Spotify) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    window.onSpotifyWebPlaybackSDKReady = () => resolve();
+    const script = document.createElement('script');
+    script.src = SDK_URL;
+    script.async = true;
+    script.onerror = () => reject(new Error('Could not load the Spotify player'));
+    document.head.appendChild(script);
+  });
+}
+
+/** Map any thrown error to an LCD message. */
+export function reportError(err: unknown) {
+  console.error(err);
+  if (err instanceof AuthError) {
+    showMessage('Session expired - click here to log in', 'error', { action: 'login' });
+  } else if (err instanceof ApiError) {
+    if (err.status === 429) {
+      showMessage(`Rate limited - try again in ${err.retryAfter ?? 5}s`, 'info', { ms: 5000 });
+    } else if (err.status === 404 && (err.reason === 'NO_ACTIVE_DEVICE' || /device/i.test(err.message))) {
+      showMessage('No active device - reconnecting...', 'info');
+      reconnect();
+    } else if (err.status === 403 && err.reason === 'PREMIUM_REQUIRED') {
+      showMessage('Spotify Premium is required for playback', 'error');
+    } else {
+      showMessage(`Error: ${err.message}`, 'info', { ms: 5000 });
+    }
+  } else {
+    showMessage(`Error: ${(err as Error)?.message ?? err}`, 'info', { ms: 5000 });
+  }
+}
+
+async function reconnect() {
+  const { deviceId } = store.get();
+  if (deviceId) {
+    await transferPlayback(deviceId, false).catch(() => undefined);
+  } else {
+    await player?.connect();
+  }
+}
+
+/** Run an action, surfacing failures in the LCD instead of throwing. */
+async function guard<T>(fn: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await fn();
+  } catch (err) {
+    reportError(err);
+    return undefined;
+  }
+}
+
+/** Browsers block audio until a user gesture; the SDK needs this called from one. */
+function activate() {
+  if (activated || !player) return;
+  activated = true;
+  player.activateElement().catch(() => (activated = false));
+}
+
+function onState(s: Spotify.PlaybackState | null) {
+  if (!s) {
+    // Playback moved to another device.
+    store.set({ paused: true, stopped: true, positionMs: 0 });
+    showMessage('Playing on another device', 'info');
+    return;
+  }
+  const cur = s.track_window.current_track;
+  const prev = store.get();
+  setBase(s.position);
+  store.set({
+    track: cur
+      ? {
+          uri: cur.uri,
+          linkedUri: cur.linked_from?.uri ?? undefined,
+          name: cur.name,
+          artists: cur.artists.map((a) => a.name).join(', '),
+          album: cur.album.name,
+          durationMs: cur.duration_ms,
+        }
+      : null,
+    contextUri: s.context?.uri ?? null,
+    positionMs: s.position,
+    durationMs: s.duration,
+    paused: s.paused,
+    // "Stopped" is our own concept (pause + rewind); any play or a new track clears it.
+    stopped: s.paused && prev.stopped && s.position === 0 && prev.track?.uri === cur?.uri,
+    shuffle: s.shuffle,
+    repeat: REPEAT_MODES[s.repeat_mode] ?? 'off',
+  });
+}
+
+export async function initPlayer(): Promise<void> {
+  showMessage('Connecting to Spotify...', 'info', { ms: 0 });
+  await loadSdk();
+
+  player = new Spotify.Player({
+    name: PLAYER_NAME,
+    volume: store.get().volume,
+    getOAuthToken: (cb) => {
+      getAccessToken()
+        .then(cb)
+        .catch((err) => reportError(err));
+    },
+  });
+
+  player.addListener('ready', ({ device_id }) => {
+    store.set({ ready: true, deviceId: device_id });
+    showMessage('Ready', 'info');
+    transferPlayback(device_id, false).catch(reportError);
+  });
+  player.addListener('not_ready', () => {
+    store.set({ ready: false });
+    showMessage('Player offline - reconnecting...', 'info', { ms: 0 });
+  });
+  player.addListener('player_state_changed', onState);
+  player.addListener('account_error', () =>
+    showMessage('Spotify Premium is required for playback', 'error'),
+  );
+  player.addListener('authentication_error', ({ message }) => {
+    console.error('authentication_error', message);
+    showMessage('Session expired - click here to log in', 'error', { action: 'login' });
+  });
+  player.addListener('initialization_error', ({ message }) =>
+    showMessage(`This browser can't play Spotify (${message})`, 'error'),
+  );
+  player.addListener('playback_error', ({ message }) => showMessage(`Playback error: ${message}`, 'info'));
+
+  const ok = await player.connect();
+  if (!ok) showMessage('Could not connect the player', 'error');
+
+  // Smooth time display between SDK events.
+  setInterval(() => {
+    const st = store.get();
+    if (st.paused || !st.track) return;
+    const pos = Math.min(st.durationMs, basePosition + (performance.now() - baseAt));
+    store.set({ positionMs: pos });
+  }, 250);
+}
+
+function needReady(): Spotify.Player | null {
+  if (!isLoggedIn()) {
+    login().catch(reportError);
+    return null;
+  }
+  const st = store.get();
+  if (!player || !st.ready || !st.deviceId) {
+    showMessage('Player not ready yet', 'info');
+    return null;
+  }
+  activate();
+  return player;
+}
+
+// ---- Transport -------------------------------------------------------------
+
+export const controls = {
+  async play() {
+    const p = needReady();
+    if (!p) return;
+    const st = store.get();
+    if (!st.track) {
+      // Nothing loaded: start the selected playlist, if any.
+      const pl = st.playlists.find((x) => x.id === st.selectedPlaylistId);
+      if (pl) return controls.playFromPlaylist(0);
+      showMessage('Pick a playlist first', 'info');
+      return;
+    }
+    if (st.paused) {
+      store.set({ stopped: false });
+      await guard(() => p.resume());
+    } else {
+      // Like the original: pressing play while playing restarts the track.
+      await controls.seek(0);
+    }
+  },
+
+  async pause() {
+    const p = needReady();
+    if (!p || !store.get().track) return;
+    store.set({ stopped: false });
+    await guard(() => p.togglePlay());
+  },
+
+  async stop() {
+    const p = needReady();
+    if (!p || !store.get().track) return;
+    await guard(async () => {
+      await p.pause();
+      await p.seek(0);
+    });
+    setBase(0);
+    store.set({ stopped: true, paused: true, positionMs: 0 });
+  },
+
+  async next() {
+    const p = needReady();
+    if (p) await guard(() => p.nextTrack());
+  },
+
+  async prev() {
+    const p = needReady();
+    if (p) await guard(() => p.previousTrack());
+  },
+
+  async seek(ms: number) {
+    const p = needReady();
+    if (!p) return;
+    const pos = Math.max(0, Math.min(store.get().durationMs, Math.round(ms)));
+    setBase(pos);
+    store.set({ positionMs: pos });
+    await guard(() => p.seek(pos));
+  },
+
+  async setVolume(v: number) {
+    const volume = Math.max(0, Math.min(1, v));
+    store.set({ volume });
+    persist('wa.volume', volume);
+    if (player) await guard(() => player!.setVolume(volume));
+  },
+
+  async toggleShuffle() {
+    if (!needReady()) return;
+    const { shuffle, deviceId } = store.get();
+    store.set({ shuffle: !shuffle });
+    const ok = await guard(() => setShuffle(!shuffle, deviceId!));
+    if (ok === undefined) store.set({ shuffle });
+  },
+
+  async cycleRepeat() {
+    if (!needReady()) return;
+    const { repeat, deviceId } = store.get();
+    const next = REPEAT_MODES[(REPEAT_MODES.indexOf(repeat) + 1) % REPEAT_MODES.length];
+    store.set({ repeat: next });
+    showMessage(`Repeat: ${next === 'context' ? 'all' : next === 'track' ? 'one' : 'off'}`, 'info', { ms: 1500 });
+    const ok = await guard(() => setRepeat(next, deviceId!));
+    if (ok === undefined) store.set({ repeat });
+  },
+
+  async playFromPlaylist(index: number) {
+    if (!needReady()) return;
+    const st = store.get();
+    const pl = st.playlists.find((x) => x.id === st.selectedPlaylistId);
+    if (!pl) return;
+    store.set({ stopped: false });
+    const body = { context_uri: pl.uri, offset: { position: index } };
+    try {
+      await startPlayback(st.deviceId!, body);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        // Device dropped out of Spotify Connect: re-register and retry once.
+        await guard(async () => {
+          await transferPlayback(st.deviceId!, false);
+          await startPlayback(st.deviceId!, body);
+        });
+      } else {
+        reportError(err);
+      }
+    }
+  },
+
+  async selectPlaylist(id: string | null) {
+    store.set({ selectedPlaylistId: id, tracks: [], tracksLoading: !!id });
+    persist('wa.playlist', id);
+    if (!id) return;
+    try {
+      const tracks = await getPlaylistTracks(id);
+      if (store.get().selectedPlaylistId === id) store.set({ tracks, tracksLoading: false });
+    } catch (err) {
+      store.set({ tracksLoading: false });
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+        showMessage("Can't read this playlist (only your own playlists are available)", 'info', { ms: 6000 });
+      } else {
+        reportError(err);
+      }
+    }
+  },
+
+  dismissMessage() {
+    const m = store.get().message;
+    if (m?.action === 'login') login().catch(reportError);
+    else if (m) clearMessage();
+  },
+};

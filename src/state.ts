@@ -1,0 +1,151 @@
+export type Repeat = 'off' | 'context' | 'track';
+
+export interface TrackInfo {
+  uri: string;
+  linkedUri?: string;
+  name: string;
+  artists: string;
+  album: string;
+  durationMs: number;
+}
+
+export interface PlaylistSummary {
+  id: string;
+  uri: string;
+  name: string;
+  total: number;
+}
+
+export interface PlaylistTrack {
+  uri: string;
+  name: string;
+  artists: string;
+  durationMs: number;
+  playable: boolean;
+}
+
+export interface LcdMessage {
+  text: string;
+  kind: 'info' | 'error';
+  /** What clicking the LCD does while this message is shown. */
+  action?: 'login';
+}
+
+export interface State {
+  authed: boolean;
+  ready: boolean;
+  deviceId: string | null;
+
+  track: TrackInfo | null;
+  contextUri: string | null;
+  positionMs: number;
+  durationMs: number;
+  paused: boolean;
+  stopped: boolean;
+  volume: number;
+  shuffle: boolean;
+  repeat: Repeat;
+
+  message: LcdMessage | null;
+  /** Transient text shown in the marquee while dragging sliders. */
+  hint: string | null;
+
+  playlists: PlaylistSummary[];
+  selectedPlaylistId: string | null;
+  tracks: PlaylistTrack[];
+  tracksLoading: boolean;
+
+  scale: 1 | 2;
+  shaded: boolean;
+  playlistOpen: boolean;
+  timeMode: 'elapsed' | 'remaining';
+  visMode: 'bars' | 'scope';
+}
+
+const saved = <T>(key: string, fallback: T): T => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+};
+
+export const persist = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage unavailable: ignore */
+  }
+};
+
+let state: State = {
+  authed: false,
+  ready: false,
+  deviceId: null,
+  track: null,
+  contextUri: null,
+  positionMs: 0,
+  durationMs: 0,
+  paused: true,
+  stopped: true,
+  volume: saved('wa.volume', 0.5),
+  shuffle: false,
+  repeat: 'off',
+  message: null,
+  hint: null,
+  playlists: [],
+  selectedPlaylistId: saved<string | null>('wa.playlist', null),
+  tracks: [],
+  tracksLoading: false,
+  scale: saved<1 | 2>('wa.scale', 2),
+  shaded: false,
+  playlistOpen: saved('wa.playlistOpen', true),
+  timeMode: saved<'elapsed' | 'remaining'>('wa.timeMode', 'elapsed'),
+  visMode: saved<'bars' | 'scope'>('wa.visMode', 'bars'),
+};
+
+type Listener = (s: State, prev: State) => void;
+const listeners = new Set<Listener>();
+
+export const store = {
+  get: (): State => state,
+  set(patch: Partial<State>) {
+    const prev = state;
+    state = { ...state, ...patch };
+    for (const l of listeners) l(state, prev);
+  },
+  subscribe(l: Listener): () => void {
+    listeners.add(l);
+    l(state, state);
+    return () => listeners.delete(l);
+  },
+};
+
+let flashTimer: number | undefined;
+
+/** Show a message in the LCD. Info messages auto-clear; errors stay until replaced. */
+export function showMessage(text: string, kind: LcdMessage['kind'] = 'info', opts: { action?: 'login'; ms?: number } = {}) {
+  const message: LcdMessage = { text: text.toUpperCase(), kind, action: opts.action };
+  store.set({ message });
+  clearTimeout(flashTimer);
+  const ms = opts.ms ?? (kind === 'info' ? 3000 : 0);
+  if (ms > 0) {
+    flashTimer = window.setTimeout(() => {
+      if (store.get().message === message) store.set({ message: null });
+    }, ms);
+  }
+}
+
+export function clearMessage() {
+  clearTimeout(flashTimer);
+  store.set({ message: null });
+}
+
+export function formatTime(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}

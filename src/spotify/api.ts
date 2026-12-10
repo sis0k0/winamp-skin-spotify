@@ -1,0 +1,147 @@
+import { AuthError, getAccessToken } from '../auth';
+import type { PlaylistSummary, PlaylistTrack, Repeat } from '../state';
+
+const BASE = 'https://api.spotify.com/v1';
+const MAX_RATE_LIMIT_RETRIES = 2;
+
+export class ApiError extends Error {
+  override name = 'ApiError';
+  constructor(
+    public status: number,
+    message: string,
+    public reason?: string,
+    public retryAfter?: number,
+  ) {
+    super(message);
+  }
+}
+
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+const rateLimitListeners = new Set<(seconds: number) => void>();
+export const onRateLimit = (cb: (seconds: number) => void) => rateLimitListeners.add(cb);
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function buildUrl(path: string, query?: Query): string {
+  const url = new URL(path.startsWith('http') ? path : BASE + path);
+  for (const [k, v] of Object.entries(query ?? {})) {
+    if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+  }
+  return url.toString();
+}
+
+/**
+ * fetch wrapper: Bearer token, one forced refresh on 401, Retry-After backoff on 429.
+ * Returns parsed JSON, or null for empty bodies (204 etc).
+ */
+export async function api<T = unknown>(
+  path: string,
+  opts: { method?: string; query?: Query; body?: unknown } = {},
+): Promise<T | null> {
+  const url = buildUrl(path, opts.query);
+  let forceRefresh = false;
+  let rateLimitRetries = 0;
+
+  for (;;) {
+    const token = await getAccessToken(forceRefresh);
+    const res = await fetch(url, {
+      method: opts.method ?? 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+
+    if (res.status === 401 && !forceRefresh) {
+      forceRefresh = true;
+      continue;
+    }
+    if (res.status === 401) throw new AuthError('Access token rejected');
+
+    if (res.status === 429) {
+      const seconds = Number(res.headers.get('Retry-After')) || 5;
+      for (const cb of rateLimitListeners) cb(seconds);
+      if (rateLimitRetries++ < MAX_RATE_LIMIT_RETRIES && seconds <= 30) {
+        await sleep(seconds * 1000);
+        continue;
+      }
+      throw new ApiError(429, 'Rate limited', undefined, seconds);
+    }
+
+    const text = await res.text();
+    let json: any = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+
+    if (!res.ok) {
+      const err = json?.error;
+      throw new ApiError(res.status, err?.message || res.statusText || `HTTP ${res.status}`, err?.reason);
+    }
+    return json as T | null;
+  }
+}
+
+/** Follow `next` links of a paging object, collecting `items`. */
+async function paginate<T>(path: string, query: Query, max: number): Promise<T[]> {
+  const out: T[] = [];
+  let next: string | null = buildUrl(path, query);
+  while (next && out.length < max) {
+    const page: { items: T[]; next: string | null } | null = await api(next);
+    if (!page) break;
+    out.push(...page.items);
+    next = page.next;
+  }
+  return out;
+}
+
+// ---- Endpoints -------------------------------------------------------------
+
+export async function getMyPlaylists(): Promise<PlaylistSummary[]> {
+  const items = await paginate<any>('/me/playlists', { limit: 50 }, 500);
+  return items
+    .filter(Boolean)
+    .map((p) => ({
+      id: p.id,
+      uri: p.uri,
+      name: p.name || '(untitled)',
+      // Newer API responses use `items`, older ones `tracks`.
+      total: p.items?.total ?? p.tracks?.total ?? 0,
+    }));
+}
+
+export async function getPlaylistTracks(id: string): Promise<PlaylistTrack[]> {
+  const entries = await paginate<any>(
+    `/playlists/${encodeURIComponent(id)}/items`,
+    { limit: 50, additional_types: 'track,episode' },
+    5000,
+  );
+  return entries.map((e): PlaylistTrack => {
+    const t = e?.item ?? e?.track;
+    if (!t) return { uri: '', name: '(unavailable)', artists: '', durationMs: 0, playable: false };
+    const artists = t.artists?.map((a: any) => a.name).join(', ') ?? t.show?.name ?? '';
+    return {
+      uri: t.uri,
+      name: t.name || '(untitled)',
+      artists,
+      durationMs: t.duration_ms ?? 0,
+      playable: !e.is_local && !t.is_local && t.is_playable !== false,
+    };
+  });
+}
+
+export const transferPlayback = (deviceId: string, play = false) =>
+  api('/me/player', { method: 'PUT', body: { device_ids: [deviceId], play } });
+
+export const startPlayback = (deviceId: string, body: { context_uri?: string; uris?: string[]; offset?: { position: number } }) =>
+  api('/me/player/play', { method: 'PUT', query: { device_id: deviceId }, body });
+
+export const setShuffle = (on: boolean, deviceId: string) =>
+  api('/me/player/shuffle', { method: 'PUT', query: { state: on, device_id: deviceId } });
+
+export const setRepeat = (mode: Repeat, deviceId: string) =>
+  api('/me/player/repeat', { method: 'PUT', query: { state: mode, device_id: deviceId } });
