@@ -102,14 +102,21 @@ async function decodeImage(data: Uint8Array, name: string): Promise<ImageBitmap 
   }
 }
 
-/** Cut a sprite out of its bitmap into a standalone data: URL. */
+/**
+ * Cut a sprite out of its bitmap into a standalone data: URL.
+ * Old skins often ship bitmaps a pixel or two smaller than the spec. Like Winamp, draw
+ * whatever part of the sprite exists (the rest stays transparent); only a sprite that's
+ * entirely outside the bitmap is treated as missing.
+ */
 function cut(img: ImageBitmap, x: number, y: number, w: number, h: number): WszSprite | null {
-  // Skins often ship smaller bitmaps than the spec; skip sprites that fall outside.
-  if (x + w > img.width || y + h > img.height) return null;
+  const sw = Math.min(w, img.width - x);
+  const sh = Math.min(h, img.height - y);
+  // Mostly missing: let the element keep its normal (visible) look instead.
+  if (sw <= 0 || sh <= 0 || sw * sh < w * h * 0.5) return null;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  c.getContext('2d')!.drawImage(img, x, y, w, h, 0, 0, w, h);
+  c.getContext('2d')!.drawImage(img, x, y, sw, sh, 0, 0, sw, sh);
   return { url: c.toDataURL('image/png'), width: w, height: h };
 }
 

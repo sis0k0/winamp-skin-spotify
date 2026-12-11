@@ -4,7 +4,7 @@
 
 import { getSpectrum } from '../eqEngineLink';
 import { toggleBigVis } from '../vis/visWindow';
-import { EQ_BANDS, persist, store } from '../state';
+import { persist, store } from '../state';
 import { barGradient, getSkin , type Skin } from '../skins';
 
 export const VIS_W = 76;
@@ -39,14 +39,14 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
   let last = 0;
 
   function grid() {
-    ctx.fillStyle = '#000';
+    const c = colors();
+    ctx.fillStyle = c.bg ?? '#000';
     ctx.fillRect(0, 0, VIS_W, VIS_H);
-    ctx.fillStyle = colors().grid;
+    ctx.fillStyle = c.grid;
     for (let y = 1; y < VIS_H; y += 2) for (let x = 1; x < VIS_W; x += 2) ctx.fillRect(x, y, 1, 1);
   }
 
   function stepBars() {
-    const { eq } = store.get();
     const real = getSpectrum();
     const beatPhase = (t * 2.1) % 1; // ~126 bpm
     const beat = Math.max(0, 1 - beatPhase * 4); // short decay after each beat
@@ -62,8 +62,6 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
         goal = real[i] ?? 0;
       } else {
         goal = targets[i] * 0.85 + kick;
-        // Without the engine the bands can't touch the audio, but they do shape the bars.
-        if (eq.on) goal *= 1 + 0.033 * (eq.bands[Math.round((i / (BARS - 1)) * (EQ_BANDS - 1))] ?? 0);
       }
       goal = Math.max(0, Math.min(1, goal));
       // Fast attack, slower release.

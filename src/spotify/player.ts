@@ -10,13 +10,11 @@ let player: Spotify.Player | null = null;
 let activated = false;
 
 /**
- * What the SDK actually plays at: the volume slider scaled by the EQ preamp.
- * The SDK can't amplify past 1.0, so positive preamp only helps below max volume.
- * When the EQ engine is live it applies the preamp itself (as real gain), so it's skipped here.
+ * What the SDK plays at: just the volume slider. The EQ (preamp included) only applies
+ * through the EQ engine, which does its own gain, so it never touches SDK volume.
  */
-export function outputVolume(s: Pick<State, 'volume' | 'eq' | 'eqEngine'>): number {
-  const gain = s.eq.on && s.eqEngine !== 'live' ? 10 ** (s.eq.preamp / 20) : 1;
-  return Math.max(0, Math.min(1, s.volume * gain));
+export function outputVolume(s: Pick<State, 'volume'>): number {
+  return Math.max(0, Math.min(1, s.volume));
 }
 
 // Throttle SDK volume calls while sliders are being dragged.

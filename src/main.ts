@@ -14,6 +14,7 @@ import { focusSearch, mountPlaylist, reloadPlaylists } from './ui/playlist';
 import { activeWsz, onWszChange } from './wsz/active';
 import { openMarketplace } from './market/open';
 import { isWszSkin } from './skins';
+import { mountUnderBar } from './ui/underBar';
 
 /** Classic-skin code (unzip, IndexedDB, marketplace) loads only when needed. */
 const library = () => import('./wsz/library');
@@ -26,6 +27,7 @@ function mountUi() {
   mountSetup(stage);
   mountEqualizer(stage);
   mountPlaylist(stage);
+  mountUnderBar(stage);
   mountVisWindow();
   initEqEngineLink();
   let applied = '';
@@ -87,6 +89,7 @@ function bindKeys() {
       case 'b': controls.next(); break;
       case 'l': togglePlaylist(true); break;
       case 'j': togglePlaylist(true); focusSearch(); break;
+      case 'm': openMarketplace(); break;
       case 's': controls.toggleShuffle(); break;
       case 'r': controls.cycleRepeat(); break;
       case 'arrowleft': if (s.track) controls.seek(s.positionMs - 5000); break;

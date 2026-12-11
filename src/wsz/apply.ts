@@ -14,9 +14,14 @@ export function buildCss(w: LoadedWsz): string {
   const sprite = (sel: string, name: string, extra = '') => {
     if (has(name)) rules.push(`${sel}{background:${url(name)} 0 0 no-repeat;${extra}}`);
   };
-  /** Button with normal / pressed sprites. */
+  /**
+   * Button with normal / pressed sprites. Our own icon, LED and label are hidden only when
+   * the skin provides the sprite, so a button the skin lacks stays visible.
+   */
   const button = (sel: string, normal: string, pressed?: string) => {
-    sprite(sel, normal, 'box-shadow:none;font-size:0;color:transparent;padding:0;');
+    if (!has(normal)) return;
+    sprite(sel, normal, 'box-shadow:none;font-size:0;color:transparent;padding:0;text-shadow:none;');
+    rules.push(`${sel} svg,${sel} .led,${sel} .one{display:none}`);
     if (pressed) sprite(`${sel}:active`, pressed, 'box-shadow:none;padding:0;');
   };
   /** Toggle with off/on and pressed variants. */
@@ -78,6 +83,7 @@ export function buildCss(w: LoadedWsz): string {
   if (has('MAIN_VOLUME_BACKGROUND')) {
     rules.push(`${M} .volume{background:${url('MAIN_VOLUME_BACKGROUND')} 0 calc(var(--vol-frame, 0) * -15px) no-repeat}${M} .volume::before{display:none}`);
   }
+  // Thumbs the skin lacks keep our visible fallback thumb.
   sprite(`${M} .volume .thumb`, 'MAIN_VOLUME_THUMB', thumb);
   sprite(`${M} .volume.dragging .thumb`, 'MAIN_VOLUME_THUMB_SELECTED', thumb);
   if (has('MAIN_BALANCE_BACKGROUND')) {
@@ -88,10 +94,12 @@ export function buildCss(w: LoadedWsz): string {
   sprite(`${M} .seek`, 'MAIN_POSITION_SLIDER_BACKGROUND', 'box-shadow:none;');
   sprite(`${M} .seek .thumb`, 'MAIN_POSITION_SLIDER_THUMB', thumb + 'opacity:1;');
   sprite(`${M} .seek.dragging .thumb`, 'MAIN_POSITION_SLIDER_THUMB_SELECTED', thumb);
-  rules.push(`${M} .slider .thumb::after{display:none}`);
+  for (const [sel, n] of [['.volume', 'MAIN_VOLUME_THUMB'], ['.balance', 'MAIN_BALANCE_THUMB'], ['.seek', 'MAIN_POSITION_SLIDER_THUMB']]) {
+    if (has(n)) rules.push(`${M} ${sel} .thumb::after{display:none}`);
+  }
 
-  // Buttons.
-  rules.push(`${M} .tbtn svg,${M} .toggle .led,${M} .toggle svg,${M} .toggle .one,${M} .logo svg{display:none}`);
+  // Buttons. (main.bmp has its own logo/about area.)
+  rules.push(`${M} .logo svg{display:none}`);
   button(`${M} .tbtn.prev`, 'MAIN_PREVIOUS_BUTTON', 'MAIN_PREVIOUS_BUTTON_ACTIVE');
   button(`${M} .tbtn.play`, 'MAIN_PLAY_BUTTON', 'MAIN_PLAY_BUTTON_ACTIVE');
   button(`${M} .tbtn.pause`, 'MAIN_PAUSE_BUTTON', 'MAIN_PAUSE_BUTTON_ACTIVE');
@@ -103,7 +111,6 @@ export function buildCss(w: LoadedWsz): string {
   toggle(`${M} .toggle.repeat`, 'MAIN_REPEAT_BUTTON', 'MAIN_REPEAT_BUTTON_SELECTED', 'MAIN_REPEAT_BUTTON_DEPRESSED', 'MAIN_REPEAT_BUTTON_SELECTED_DEPRESSED');
   toggle(`${M} .toggle.eq`, 'MAIN_EQ_BUTTON', 'MAIN_EQ_BUTTON_SELECTED', 'MAIN_EQ_BUTTON_DEPRESSED', 'MAIN_EQ_BUTTON_DEPRESSED_SELECTED');
   toggle(`${M} .toggle.pl`, 'MAIN_PLAYLIST_BUTTON', 'MAIN_PLAYLIST_BUTTON_SELECTED', 'MAIN_PLAYLIST_BUTTON_DEPRESSED', 'MAIN_PLAYLIST_BUTTON_DEPRESSED_SELECTED');
-  rules.push(`${M} .tbtn,${M} .toggle{text-shadow:none}`);
 
   // Shaped window (region.txt).
   if (w.region) {
@@ -119,7 +126,8 @@ export function buildCss(w: LoadedWsz): string {
     rules.push(`${E} .titlebar .tb-stripes,${E} .titlebar .tb-title{display:none}${E} .titlebar .tb-close{position:absolute;left:264px;top:3px}`);
   }
   button(`${E} .tb-close`, 'EQ_CLOSE_BUTTON', 'EQ_CLOSE_BUTTON_ACTIVE');
-  rules.push(`${E} .toggle .led{display:none}${E} .eq-label,${E} .eq-scale{display:none}`);
+  // eqmain.bmp has its own band labels and dB scale.
+  if (has('EQ_WINDOW_BACKGROUND')) rules.push(`${E} .eq-label,${E} .eq-scale{display:none}`);
   toggle(`${E} .eq-on`, 'EQ_ON_BUTTON', 'EQ_ON_BUTTON_SELECTED', 'EQ_ON_BUTTON_DEPRESSED', 'EQ_ON_BUTTON_SELECTED_DEPRESSED');
   // ENGINE sits in the skin's AUTO slot and is lit when the engine is live.
   if (has('EQ_AUTO_BUTTON')) {
@@ -140,7 +148,7 @@ export function buildCss(w: LoadedWsz): string {
   }
   sprite(`${E} .vslider .thumb`, 'EQ_SLIDER_THUMB', 'box-shadow:none;width:11px;height:11px;left:1px;');
   sprite(`${E} .vslider.dragging .thumb`, 'EQ_SLIDER_THUMB_SELECTED', 'box-shadow:none;');
-  rules.push(`${E} .vslider .thumb::after{display:none}`);
+  if (has('EQ_SLIDER_THUMB')) rules.push(`${E} .vslider .thumb::after{display:none}`);
 
   // ---- Playlist window: 9-slice frame from PLEDIT ----
   const P = 'html.wsz .playlist-window';

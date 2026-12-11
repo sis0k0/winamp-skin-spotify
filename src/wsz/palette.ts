@@ -93,6 +93,7 @@ export function paletteFromWsz(w: LoadedWsz): Skin {
     lcd: { on: hex(lcdOn), ghost: hex(mix(lcdOn, lcdBg, 0.82)) },
     vis: {
       bars,
+      bg: vc?.[0] ? hex(vc[0]) : undefined,
       peak: vc?.[23] ? hex(vc[23]) : '#c8c8d8',
       grid: vc?.[1] ? hex(vc[1]) : '#18181f',
       scope: vc && vc.length >= 23 ? [hex(vc[18]), hex(vc[19]), hex(vc[20]), hex(vc[21])] : [bars[2], bars[1], bars[1], bars[0]],

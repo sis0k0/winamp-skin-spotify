@@ -36,7 +36,7 @@ const html = /* html */ `
   <div class="body">
     <div class="clutter">
       <button data-clutter="o" title="Spotify setup / account">O</button>
-      <button data-clutter="a" title="Skin marketplace (Alt+S)">A</button>
+      <button data-clutter="a" title="Skin marketplace (M)">A</button>
       <button data-clutter="i" title="Track info">I</button>
       <button data-clutter="d" title="Double size">D</button>
       <button data-clutter="v" title="Visualization window (Ctrl+Shift+K)">V</button>
@@ -80,7 +80,7 @@ const html = /* html */ `
         (k) =>
           `<button class="skin-swatch" data-skin="${k.id}" title="${k.name}" aria-label="${k.name} skin" style="--sw:${swatchGradient(k)}"></button>`,
       ).join('')}
-      <button class="toggle skins-more" title="Skin marketplace: thousands of classic skins, all free (Alt+S)">SKINS…</button>
+      <button class="toggle skins-more" title="Skin marketplace: thousands of classic skins, all free (M)">SKINS…</button>
       <span class="skin-name"></span>
     </div>
   </div>

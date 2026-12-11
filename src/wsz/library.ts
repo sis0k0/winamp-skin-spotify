@@ -129,6 +129,8 @@ function activate(skin: LoadedWsz) {
   setActiveWsz(skin);
   applyWsz(skin);
   applySkin(getSkin(skin.id));
+  // Classic skins hide the SKINS… button, so say how to get back to the marketplace.
+  showMessage(`Skin: ${skin.name} - press M for more skins`, 'info', { ms: 4000 });
 }
 
 /** Called whenever store.skin changes: apply a built-in palette or a classic skin. */

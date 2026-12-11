@@ -34,6 +34,8 @@ export interface Skin {
     bars: [string, string, string];
     peak: string;
     grid: string;
+    /** Visualizer background (classic skins: viscolor.txt colour 0). Defaults to black. */
+    bg?: string;
     /** Oscilloscope colours from centre outwards (4 steps). */
     scope: [string, string, string, string];
   };

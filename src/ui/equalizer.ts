@@ -1,11 +1,9 @@
 // Equalizer window.
 //
 // Spotify's Web Playback SDK plays DRM-protected audio inside its own cross-origin
-// iframe, so this page cannot filter it directly. Two modes:
-// - ENGINE live: the EQ engine window (src/engine) captures this tab's audio and
-//   applies the preamp and all 10 bands for real.
-// - Otherwise: the preamp scales SDK volume (outputVolume in spotify/player.ts) and
-//   the bands only shape the response curve and the visualizer.
+// iframe, so this page cannot filter it directly. The EQ engine window (src/engine)
+// captures this tab's audio and applies the preamp and all 10 bands for real, so the
+// controls are locked (with a "connect the engine" overlay) until it's live.
 
 import { engineAvailable, openEngine } from '../eqEngineLink';
 import { controls } from '../spotify/player';
@@ -62,6 +60,7 @@ const html = /* html */ `
       ${Object.keys(PRESETS).map((name) => `<option value="${name}">${name}</option>`).join('')}
     </select>
 
+    <button class="eq-lock" type="button"><span></span></button>
     <div class="eq-slider vslider preamp"><div class="thumb"></div></div>
     <span class="eq-label preamp-label">PREAMP</span>
 
@@ -91,7 +90,20 @@ export function mountEqualizer(root: HTMLElement) {
   const presets = $<HTMLSelectElement>('.eq-presets');
 
   $('.tb-close').addEventListener('click', () => toggleEq(false));
-  $('.eq-on').addEventListener('click', () => controls.setEq({ on: !store.get().eq.on }));
+  // Everything below only works while the EQ engine is live (it's what applies the EQ).
+  const locked = () => store.get().eqEngine !== 'live';
+  const nudge = () => {
+    store.set({ hint: engineAvailable() ? 'CONNECT THE EQ ENGINE FIRST (ENGINE BUTTON)' : 'THE EQUALIZER NEEDS CHROME OR EDGE' });
+    setTimeout(() => store.get().hint?.startsWith('CONNECT THE EQ') && store.set({ hint: null }), 2500);
+    engineBtn.classList.remove('nudge');
+    void engineBtn.offsetWidth; // restart the animation
+    engineBtn.classList.add('nudge');
+  };
+  $('.eq-on').addEventListener('click', () => (locked() ? nudge() : controls.setEq({ on: !store.get().eq.on })));
+  $('.eq-lock').addEventListener('click', () => {
+    nudge();
+    if (engineAvailable()) openEngine();
+  });
   const engineBtn = $<HTMLButtonElement>('.eq-engine');
   if (!engineAvailable()) {
     engineBtn.disabled = true;
@@ -99,6 +111,10 @@ export function mountEqualizer(root: HTMLElement) {
   }
   engineBtn.addEventListener('click', () => openEngine());
   presets.addEventListener('change', () => {
+    if (locked()) {
+      presets.value = '';
+      return nudge();
+    }
     const curve = PRESETS[presets.value];
     if (curve) {
       controls.setEq({ bands: [...curve], on: true });
@@ -152,6 +168,14 @@ export function mountEqualizer(root: HTMLElement) {
     const live = s.eqEngine === 'live';
     engineBtn.dataset.state = s.eqEngine;
     win.classList.toggle('engine-live', live);
+    win.classList.toggle('eq-locked', !live);
+    presets.disabled = !live;
+    $('.eq-lock').hidden = live;
+    $('.eq-lock span').textContent = !engineAvailable()
+      ? 'THE EQUALIZER NEEDS CHROME OR EDGE'
+      : s.eqEngine === 'waiting'
+        ? 'START THE EQ ENGINE WINDOW TO USE THE EQUALIZER'
+        : 'CLICK TO CONNECT THE EQ ENGINE';
     if (engineAvailable()) {
       engineBtn.title = {
         off: 'Real EQ: opens the EQ engine window',
@@ -162,11 +186,9 @@ export function mountEqualizer(root: HTMLElement) {
     }
     $('.preamp').title = live
       ? 'Preamp: real gain (limited to avoid clipping). Double-click to reset.'
-      : "Preamp: scales playback volume (can't exceed 100%). Double-click to reset.";
+      : 'Preamp: connect the EQ engine to use it.';
     for (const el of win.querySelectorAll<HTMLElement>('.band')) {
-      el.title = live
-        ? `${el.dataset.label}Hz. Double-click to reset.`
-        : `${el.dataset.label}Hz – visual only until the EQ ENGINE is live. Double-click to reset.`;
+      el.title = live ? `${el.dataset.label}Hz. Double-click to reset.` : `${el.dataset.label}Hz: connect the EQ engine to use it.`;
     }
   }
 
@@ -203,6 +225,9 @@ function drawResponse(ctx: CanvasRenderingContext2D, s: State) {
   const art = eqGraphArt();
   if (art) {
     ctx.drawImage(art.bg, 0, 294, RESP_W, RESP_H, 0, 0, RESP_W, RESP_H);
+  } else if (activeWsz()?.sprites.has('EQ_WINDOW_BACKGROUND')) {
+    // Classic skin without graph art: let its EQ background show through, as Winamp does.
+    ctx.clearRect(0, 0, RESP_W, RESP_H);
   } else {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, RESP_W, RESP_H);
