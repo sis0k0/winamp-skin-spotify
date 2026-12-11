@@ -3,6 +3,7 @@ import { controls } from '../spotify/player';
 import { formatTime, persist, store, type State } from '../state';
 import { drawTime, TIME_H, TIME_W } from './lcdFont';
 import { slider } from './slider';
+import { toggleBigVis } from '../vis/visWindow';
 import { getSkin, SKINS, swatchGradient } from '../skins';
 import { mountVisualizer, VIS_H, VIS_W } from './visualizer';
 import prevIcon from '../assets/prev.svg?raw';
@@ -34,7 +35,7 @@ const html = /* html */ `
       <button data-clutter="a" title="Always on top (n/a)" disabled>A</button>
       <button data-clutter="i" title="Track info">I</button>
       <button data-clutter="d" title="Double size">D</button>
-      <button data-clutter="v" title="Visualizer mode">V</button>
+      <button data-clutter="v" title="Visualization window (Ctrl+Shift+K)">V</button>
     </div>
 
     <div class="lcd-panel">
@@ -161,7 +162,7 @@ export function mountMainWindow(root: HTMLElement) {
   on('.tb-close', () => confirmLogout());
   on('[data-clutter="o"]', () => confirmLogout());
   on('[data-clutter="d"]', () => toggleScale());
-  on('[data-clutter="v"]', () => $<HTMLCanvasElement>('canvas.vis').click());
+  on('[data-clutter="v"]', () => toggleBigVis());
   on('[data-clutter="i"]', () => {
     const t = store.get().track;
     if (t) showInfo(`${t.artists} - ${t.name} [${t.album}]`);

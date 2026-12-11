@@ -7,6 +7,7 @@ import { showMessage, store } from './state';
 import { mountMainWindow, togglePlaylist, toggleScale } from './ui/mainWindow';
 import { initEqEngineLink } from './eqEngineLink';
 import { mountEqualizer } from './ui/equalizer';
+import { mountVisWindow, toggleBigVis } from './vis/visWindow';
 import { focusSearch, mountPlaylist, reloadPlaylists } from './ui/playlist';
 
 function mountUi() {
@@ -15,10 +16,12 @@ function mountUi() {
   mountMainWindow(stage);
   mountEqualizer(stage);
   mountPlaylist(stage);
+  mountVisWindow();
   initEqEngineLink();
   let applied = '';
   store.subscribe((s) => {
-    stage.style.setProperty('--scale', String(s.scale));
+    // On the root so the visualization window (outside #stage) scales too.
+    document.documentElement.style.setProperty('--scale', String(s.scale));
     if (s.skin !== applied) {
       applied = s.skin;
       applySkin(getSkin(s.skin));
@@ -31,6 +34,11 @@ function bindKeys() {
     const target = e.target as HTMLElement;
     if (target.closest('input, select, textarea')) return;
 
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      toggleBigVis();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
       e.preventDefault();
       toggleScale();

@@ -5,6 +5,9 @@ import type { EqState } from './state';
 export const EQ_CHANNEL = 'wa-eq';
 export const EQ_FREQS = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
 export const SPECTRUM_BARS = 19;
+/** Finer spectrum and waveform length sent for the big visualization window. */
+export const SPEC_BINS = 64;
+export const WAVE_LEN = 1024;
 
 export type EngineStatus = 'idle' | 'live' | 'error';
 
@@ -18,7 +21,16 @@ export type FromEngine =
   | { type: 'hello' }
   | { type: 'status'; state: EngineStatus; message?: string }
   | { type: 'heartbeat'; state: EngineStatus }
-  | { type: 'spectrum'; bars: number[] };
+  | {
+      type: 'frame';
+      /** 19 bars for the LCD visualizer, 0..1. */
+      bars: number[];
+      /** 64 log-spaced bins, 0..1. */
+      spec: number[];
+      /** Time-domain bytes (128 = silence), left/right. */
+      waveL: Uint8Array;
+      waveR: Uint8Array;
+    };
 
 export function openBus<In, Out>(onMessage: (m: In) => void) {
   const ch = new BroadcastChannel(EQ_CHANNEL);

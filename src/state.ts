@@ -1,4 +1,4 @@
-import { DEFAULT_SKIN, getSkin } from './skins';
+import { DEFAULT_SKIN, getSkin, type VisModeId } from './skins';
 
 export type Repeat = 'off' | 'context' | 'track';
 
@@ -93,6 +93,20 @@ export interface State {
    * not capturing, 'live' = capturing and filtering, 'error' = open with a problem.
    */
   eqEngine: 'off' | 'waiting' | 'live' | 'error';
+
+  /** Big visualization window. */
+  bigVis: BigVisState;
+}
+
+export interface BigVisState {
+  open: boolean;
+  /** 'auto' follows the skin's default style. */
+  mode: 'auto' | VisModeId;
+  /** Logical size of the drawing area. */
+  w: number;
+  h: number;
+  /** MilkDrop: stop auto-cycling presets. */
+  locked: boolean;
 }
 
 const saved = <T>(key: string, fallback: T): T => {
@@ -146,6 +160,7 @@ let state: State = {
   eq: loadEq(),
   eqOpen: saved('wa.eqOpen', false),
   eqEngine: 'off',
+  bigVis: { open: false, mode: 'auto', w: 400, h: 300, locked: false, ...saved<Partial<BigVisState>>('wa.bigVis', {}) },
 };
 
 function loadEq(): EqState {

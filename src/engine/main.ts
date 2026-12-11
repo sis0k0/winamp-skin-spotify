@@ -156,7 +156,7 @@ startBtn.addEventListener('click', () => (graph ? stop() : start()));
 // ---- Frame loop: spectrum to the player, level meter, silence check ----
 setInterval(() => {
   if (!graph) return;
-  bus.post({ type: 'spectrum', bars: graph.spectrum() });
+  bus.post({ type: 'frame', ...graph.frame() });
 
   const db = graph.levelDb();
   meter.style.width = `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100))}%`;
