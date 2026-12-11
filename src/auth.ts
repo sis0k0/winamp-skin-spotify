@@ -3,13 +3,16 @@
 /** The site owner's app, baked in at build time (may be empty). */
 const DEFAULT_CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() ?? '';
 const KEY_CLIENT_ID = 'wa.clientId';
+/** Where the app is served from: '/' locally, '/<repo>/' on GitHub Pages. Always ends in '/'. */
+const BASE = import.meta.env.BASE_URL;
+
 /**
- * Where Spotify sends the user back after login: always this site's own /callback, so a
- * deployed build follows whatever domain serves it. VITE_REDIRECT_URI can override it
+ * Where Spotify sends the user back after login: always this site's own <base>callback, so a
+ * deployed build follows whatever address serves it. VITE_REDIRECT_URI can override it
  * in the dev server only, so a value in .env.local never leaks into a production build.
  */
 export const REDIRECT_URI =
-  (import.meta.env.DEV && import.meta.env.VITE_REDIRECT_URI?.trim()) || `${location.origin}/callback`;
+  (import.meta.env.DEV && import.meta.env.VITE_REDIRECT_URI?.trim()) || `${location.origin}${BASE}callback`;
 const SCOPES = [
   'streaming',
   'user-read-email',
@@ -131,7 +134,7 @@ export async function login(): Promise<void> {
 
 export function logout() {
   localStorage.removeItem(KEY_TOKENS);
-  location.assign('/');
+  location.assign(BASE);
 }
 
 async function tokenRequest(body: Record<string, string>, previous?: Tokens): Promise<Tokens> {
@@ -159,7 +162,7 @@ async function tokenRequest(body: Record<string, string>, previous?: Tokens): Pr
 export async function handleCallback(): Promise<boolean> {
   if (location.pathname !== new URL(REDIRECT_URI).pathname) return false;
   const params = new URLSearchParams(location.search);
-  history.replaceState(null, '', '/');
+  history.replaceState(null, '', BASE);
 
   const error = params.get('error');
   if (error) throw new AuthError(error === 'access_denied' ? 'Login cancelled' : error);

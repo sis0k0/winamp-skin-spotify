@@ -4,7 +4,7 @@ import { engineSupported, openBus, type FromEngine, type ToEngine } from './eqBu
 import { controls } from './spotify/player';
 import { store, type State } from './state';
 
-const ENGINE_URL = '/eq-engine.html';
+const ENGINE_URL = `${import.meta.env.BASE_URL}eq-engine.html`;
 const ENGINE_NAME = 'wa-eq-engine';
 const HEARTBEAT_TIMEOUT_MS = 2500;
 const SPECTRUM_FRESH_MS = 300;

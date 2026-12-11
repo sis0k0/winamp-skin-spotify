@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,28 +25,29 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
+          # GitHub Pages serves the site from /<repo>/.
+          BASE_PATH: /${{ github.event.repository.name }}/
           # The site's default Spotify app (public by design). Visitors can use their own instead.
           VITE_SPOTIFY_CLIENT_ID: ${{ vars.SPOTIFY_CLIENT_ID }}
-      - uses: actions/upload-artifact@v4
+      # Pages has no rewrites: unknown paths (like /callback after Spotify login) get 404.html,
+      # so make that the app too. The URL and its ?code=… query are preserved.
+      - run: cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v3
         with:
-          name: dist
           path: dist
 
   deploy:
-    # Only main deploys. PR previews are skipped: their random URLs aren't registered
-    # redirect URIs in Spotify, so login wouldn't work there.
+    # Only main deploys. PR previews aren't possible on Pages and wouldn't be registered
+    # Spotify redirect URIs anyway.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
-          channelId: live
+      - id: deployment
+        uses: actions/deploy-pages@v4

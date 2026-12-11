@@ -5,7 +5,7 @@ editor with search, a 10-band equalizer, 14 visualizations (including MilkDrop p
 
 ![Screenshot](docs/screenshot.png)
 
-**Live:** `https://<project>.web.app` <!-- replace with the deployed URL -->
+**Live:** https://sis0k0.github.io/winamp-skin-spotify/
 
 ## Use it
 
@@ -43,15 +43,12 @@ cp .env.example .env.local   # put your Client ID in VITE_SPOTIFY_CLIENT_ID
 npm run dev                  # http://127.0.0.1:5173 (add http://127.0.0.1:5173/callback to your app)
 ```
 
-## Deploy (Firebase Hosting)
-`.github/workflows/deploy.yml` builds every push and deploys `main` to Firebase Hosting. One-time setup:
-1. Create a Firebase project and enable Hosting. Put its ID in `.firebaserc`.
-2. Run `npx firebase-tools init hosting:github`, or add a service-account key as the repo secret
-   `FIREBASE_SERVICE_ACCOUNT`.
-3. Add repo **variables** `FIREBASE_PROJECT_ID` and, optionally, `SPOTIFY_CLIENT_ID`. The Client ID is the site's
-   default app (public by design, invite-only); visitors can use their own instead.
-4. In that Spotify app, add the redirect URIs `https://<project>.web.app/callback` and
-   `https://<project>.firebaseapp.com/callback`.
+## Deploy (GitHub Pages)
+`.github/workflows/deploy.yml` builds every push and pull request, and deploys `main` to GitHub Pages
+(Settings → Pages → Source: GitHub Actions). The site is served from `/<repo>/`, set through `BASE_PATH`. `404.html`
+is a copy of the app, so Spotify's `/callback` redirect works without server rewrites. The optional repo variable
+`SPOTIFY_CLIENT_ID` is the site's default app (public by design, invite-only). Register
+`https://<user>.github.io/<repo>/callback` as a Redirect URI in that Spotify app.
 
 ## Credits
 - MilkDrop rendering by [butterchurn](https://github.com/jberg/butterchurn) and

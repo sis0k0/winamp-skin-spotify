@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite';
 
+// GitHub Pages serves the site from /<repo>/; the deploy workflow sets BASE_PATH.
+const base = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BASE_PATH || '/';
+
 export default defineConfig({
+  base,
   // Pre-bundle the CommonJS MilkDrop packages (incl. lazily imported preset packs) so dev
   // doesn't reload the page the first time they're requested.
   optimizeDeps: {
