@@ -21,6 +21,19 @@ import {
 type Tab = 'featured' | 'search' | 'random' | 'mine';
 const PAGE = 24;
 const MUSEUM = 'https://skins.webamp.org/';
+const BASE = import.meta.env.BASE_URL;
+
+/** Original classic skins shipped with the app (see tools/skins/). Shown after the built-ins. */
+const BUNDLED: MuseumSkin[] = [
+  {
+    md5: 'leafamp',
+    filename: 'LeafAmp.wsz',
+    nsfw: false,
+    screenshot_url: `${BASE}skins/leafamp.png`,
+    download_url: `${BASE}skins/LeafAmp.wsz`,
+    museum_url: '',
+  },
+];
 
 let overlay: HTMLElement | null = null;
 
@@ -98,18 +111,18 @@ export function openMarketplace() {
   overlay.addEventListener('click', (e) => e.target === overlay && close());
 
   // ---- Cards ----
-  function museumCard(s: MuseumSkin) {
+  function museumCard(s: MuseumSkin, original = false) {
     const id = `wsz:${s.md5}`;
     const card = document.createElement('article');
     card.className = 'market-card';
     card.dataset.id = id;
     card.innerHTML = /* html */ `
-      <div class="market-shot"><img loading="lazy" alt="" src="${esc(s.screenshot_url)}" /></div>
+      <div class="market-shot"><img loading="lazy" alt="" src="${esc(s.screenshot_url)}" />${original ? '<span class="market-badge">ORIGINAL</span>' : ''}</div>
       <div class="market-name" title="${esc(s.filename)}">${esc(skinName(s.filename))}</div>
       <div class="market-actions">
         <button class="try">TRY</button>
         <button class="get">GET · FREE</button>
-        <a class="museum" href="${esc(s.museum_url)}" target="_blank" rel="noopener" title="Open in the Skin Museum">↗</a>
+        ${s.museum_url ? `<a class="museum" href="${esc(s.museum_url)}" target="_blank" rel="noopener" title="Open in the Skin Museum">↗</a>` : ''}
       </div>
       <div class="market-err"></div>
     `;
@@ -146,7 +159,10 @@ export function openMarketplace() {
     card.className = 'market-card builtin';
     card.dataset.id = id;
     card.innerHTML = /* html */ `
-      <div class="market-shot swatch" style="background:${swatch}"><span>BUILT-IN</span></div>
+      <div class="market-shot" style="background:${swatch}">
+        <img loading="lazy" alt="" src="${import.meta.env.BASE_URL}skins/${id}.png" />
+        <span class="market-badge">ORIGINAL</span>
+      </div>
       <div class="market-name">${esc(name)}</div>
       <div class="market-actions"><button class="apply">APPLY</button></div>
     `;
@@ -195,6 +211,12 @@ export function openMarketplace() {
     if (reset) {
       grid.replaceChildren();
       offset = 0;
+      // The 5 original built-in skins always lead the Featured tab.
+      // The original skins always lead the Featured tab: the built-ins, then our classic skins.
+      if (tab === 'featured') {
+        for (const k of SKINS) grid.appendChild(builtinCard(k.id, k.name, swatchGradient(k)));
+        for (const b of BUNDLED) grid.appendChild(museumCard(b, true));
+      }
     }
     note.textContent = '';
     moreBtn.hidden = true;
