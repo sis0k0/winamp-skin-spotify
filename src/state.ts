@@ -42,7 +42,7 @@ export interface LcdMessage {
   text: string;
   kind: 'info' | 'error';
   /** What clicking the LCD does while this message is shown. */
-  action?: 'login';
+  action?: 'login' | 'setup';
 }
 
 export interface State {
@@ -96,6 +96,8 @@ export interface State {
 
   /** Big visualization window. */
   bigVis: BigVisState;
+  /** SPOTIFY SETUP window (choose your own Spotify app / Client ID). */
+  setupOpen: boolean;
 }
 
 export interface BigVisState {
@@ -160,6 +162,7 @@ let state: State = {
   eq: loadEq(),
   eqOpen: saved('wa.eqOpen', false),
   eqEngine: 'off',
+  setupOpen: false,
   bigVis: { open: false, mode: 'auto', w: 400, h: 300, locked: false, ...saved<Partial<BigVisState>>('wa.bigVis', {}) },
 };
 
@@ -190,7 +193,7 @@ export const store = {
 let flashTimer: number | undefined;
 
 /** Show a message in the LCD. Info messages auto-clear; errors stay until replaced. */
-export function showMessage(text: string, kind: LcdMessage['kind'] = 'info', opts: { action?: 'login'; ms?: number } = {}) {
+export function showMessage(text: string, kind: LcdMessage['kind'] = 'info', opts: { action?: LcdMessage['action']; ms?: number } = {}) {
   const message: LcdMessage = { text: text.toUpperCase(), kind, action: opts.action };
   store.set({ message });
   clearTimeout(flashTimer);

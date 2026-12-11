@@ -1,7 +1,18 @@
 // Authorization Code + PKCE, entirely in the browser (no client secret, no backend).
 
-const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() ?? '';
-export const REDIRECT_URI = import.meta.env.VITE_REDIRECT_URI?.trim() || `${location.origin}/callback`;
+/** The site owner's app, baked in at build time (may be empty). */
+const DEFAULT_CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() ?? '';
+const KEY_CLIENT_ID = 'wa.clientId';
+/** Where the app is served from: '/' locally, '/<repo>/' on GitHub Pages. Always ends in '/'. */
+const BASE = import.meta.env.BASE_URL;
+
+/**
+ * Where Spotify sends the user back after login: always this site's own <base>callback, so a
+ * deployed build follows whatever address serves it. VITE_REDIRECT_URI can override it
+ * in the dev server only, so a value in .env.local never leaks into a production build.
+ */
+export const REDIRECT_URI =
+  (import.meta.env.DEV && import.meta.env.VITE_REDIRECT_URI?.trim()) || `${location.origin}${BASE}callback`;
 const SCOPES = [
   'streaming',
   'user-read-email',
@@ -14,6 +25,7 @@ const SCOPES = [
 const KEY_TOKENS = 'wa.tokens';
 const KEY_VERIFIER = 'wa.pkce.verifier';
 const KEY_STATE = 'wa.pkce.state';
+const KEY_PENDING_CLIENT = 'wa.pkce.client';
 
 /** Refresh this long before the access token actually expires. */
 const REFRESH_MARGIN_MS = 2 * 60_000;
@@ -22,6 +34,8 @@ interface Tokens {
   access_token: string;
   refresh_token: string;
   expires_at: number;
+  /** The app that issued these tokens (refresh must use the same one). */
+  client_id?: string;
 }
 
 /** The session is unrecoverable (refresh rejected / login failed). User must log in again. */
@@ -29,7 +43,44 @@ export class AuthError extends Error {
   override name = 'AuthError';
 }
 
-export const hasClientId = () => CLIENT_ID.length > 0;
+// ---- Client ID: the visitor's own Spotify app, or the site's default ----
+
+export const isValidClientId = (id: string) => /^[0-9a-f]{32}$/i.test(id.trim());
+
+function userClientId(): string {
+  try {
+    return localStorage.getItem(KEY_CLIENT_ID)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export const hasDefaultClientId = () => isValidClientId(DEFAULT_CLIENT_ID);
+
+/** The Client ID to use: the visitor's own app if set, else the site default. */
+export function getClientId(): string {
+  const own = userClientId();
+  if (isValidClientId(own)) return own;
+  return hasDefaultClientId() ? DEFAULT_CLIENT_ID : '';
+}
+
+export function clientIdSource(): 'user' | 'default' | 'none' {
+  if (isValidClientId(userClientId())) return 'user';
+  return hasDefaultClientId() ? 'default' : 'none';
+}
+
+/** Use your own app (or `null` for the site default). Changing apps ends the session. */
+export function setClientId(id: string | null) {
+  const next = id?.trim() ?? '';
+  if (next && !isValidClientId(next)) throw new AuthError('A Client ID is 32 letters and digits (0-9, a-f)');
+  const before = getClientId();
+  if (next) localStorage.setItem(KEY_CLIENT_ID, next.toLowerCase());
+  else localStorage.removeItem(KEY_CLIENT_ID);
+  // Tokens belong to the app that issued them.
+  if (getClientId() !== before) localStorage.removeItem(KEY_TOKENS);
+}
+
+export const hasClientId = () => getClientId().length > 0;
 
 function randomString(length: number): string {
   // 64-char alphabet → no modulo bias. All chars are valid PKCE verifier chars.
@@ -62,13 +113,15 @@ function saveTokens(t: Tokens) {
 export const isLoggedIn = () => loadTokens() !== null;
 
 export async function login(): Promise<void> {
-  if (!hasClientId()) throw new AuthError('Missing VITE_SPOTIFY_CLIENT_ID');
+  const clientId = getClientId();
+  if (!clientId) throw new AuthError('No Spotify app set up yet');
   const verifier = randomString(64);
   const state = randomString(16);
   localStorage.setItem(KEY_VERIFIER, verifier);
   localStorage.setItem(KEY_STATE, state);
+  localStorage.setItem(KEY_PENDING_CLIENT, clientId);
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
+    client_id: clientId,
     response_type: 'code',
     redirect_uri: REDIRECT_URI,
     scope: SCOPES,
@@ -81,7 +134,7 @@ export async function login(): Promise<void> {
 
 export function logout() {
   localStorage.removeItem(KEY_TOKENS);
-  location.assign('/');
+  location.assign(BASE);
 }
 
 async function tokenRequest(body: Record<string, string>, previous?: Tokens): Promise<Tokens> {
@@ -109,7 +162,7 @@ async function tokenRequest(body: Record<string, string>, previous?: Tokens): Pr
 export async function handleCallback(): Promise<boolean> {
   if (location.pathname !== new URL(REDIRECT_URI).pathname) return false;
   const params = new URLSearchParams(location.search);
-  history.replaceState(null, '', '/');
+  history.replaceState(null, '', BASE);
 
   const error = params.get('error');
   if (error) throw new AuthError(error === 'access_denied' ? 'Login cancelled' : error);
@@ -117,8 +170,10 @@ export async function handleCallback(): Promise<boolean> {
   const code = params.get('code');
   const verifier = localStorage.getItem(KEY_VERIFIER);
   const expectedState = localStorage.getItem(KEY_STATE);
+  const clientId = localStorage.getItem(KEY_PENDING_CLIENT) || getClientId();
   localStorage.removeItem(KEY_VERIFIER);
   localStorage.removeItem(KEY_STATE);
+  localStorage.removeItem(KEY_PENDING_CLIENT);
   if (!code || !verifier) throw new AuthError('Login response incomplete');
   if (params.get('state') !== expectedState) throw new AuthError('Login state mismatch');
 
@@ -127,9 +182,9 @@ export async function handleCallback(): Promise<boolean> {
       grant_type: 'authorization_code',
       code,
       redirect_uri: REDIRECT_URI,
-      client_id: CLIENT_ID,
+      client_id: clientId,
       code_verifier: verifier,
-    }),
+    }).then((t) => ({ ...t, client_id: clientId })),
   );
   return true;
 }
@@ -143,9 +198,10 @@ let refreshTimer: number | undefined;
 async function refresh(current: Tokens): Promise<string> {
   try {
     const next = await tokenRequest(
-      { grant_type: 'refresh_token', refresh_token: current.refresh_token, client_id: CLIENT_ID },
+      { grant_type: 'refresh_token', refresh_token: current.refresh_token, client_id: current.client_id || getClientId() },
       current,
     );
+    next.client_id = current.client_id || getClientId();
     saveTokens(next);
     scheduleRefresh();
     return next.access_token;

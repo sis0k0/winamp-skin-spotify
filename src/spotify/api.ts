@@ -148,6 +148,9 @@ export async function searchTracks(q: string, offset = 0): Promise<{ tracks: Pla
   return { tracks, hasMore };
 }
 
+/** The logged-in user; a cheap way to check that the account is allowed to use this app. */
+export const getMe = () => api<{ id: string; display_name?: string; product?: string }>('/me');
+
 export const transferPlayback = (deviceId: string, play = false) =>
   api('/me/player', { method: 'PUT', body: { device_ids: [deviceId], play } });
 

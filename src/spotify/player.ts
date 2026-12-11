@@ -1,4 +1,4 @@
-import { AuthError, getAccessToken, isLoggedIn, login } from '../auth';
+import { AuthError, getAccessToken, hasClientId, isLoggedIn, login } from '../auth';
 import { clearMessage, persist, showMessage, store, type EqState, type Repeat, type State } from '../state';
 import { ApiError, getPlaylistTracks, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
@@ -65,7 +65,11 @@ export function reportError(err: unknown) {
   if (err instanceof AuthError) {
     showMessage('Session expired - click here to log in', 'error', { action: 'login' });
   } else if (err instanceof ApiError) {
-    if (err.status === 429) {
+    if (err.status === 403 && /registered|developer\.spotify\.com|dashboard/i.test(err.message)) {
+      // Development Mode apps only allow allowlisted users.
+      showMessage("Your account isn't on this app's user list - click to use your own Spotify app", 'error', { action: 'setup' });
+      store.set({ setupOpen: true });
+    } else if (err.status === 429) {
       showMessage(`Rate limited - try again in ${err.retryAfter ?? 5}s`, 'info', { ms: 5000 });
     } else if (err.status === 404 && (err.reason === 'NO_ACTIVE_DEVICE' || /device/i.test(err.message))) {
       showMessage('No active device - reconnecting...', 'info');
@@ -384,7 +388,8 @@ export const controls = {
 
   dismissMessage() {
     const m = store.get().message;
-    if (m?.action === 'login') login().catch(reportError);
+    if (m?.action === 'setup' || (m?.action === 'login' && !hasClientId())) store.set({ setupOpen: true });
+    else if (m?.action === 'login') login().catch(reportError);
     else if (m) clearMessage();
   },
 };
