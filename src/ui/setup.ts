@@ -119,7 +119,9 @@ export function mountSetup(root: HTMLElement, before?: Element | null) {
     status.textContent =
       source === 'user'
         ? `USING YOUR APP …${id.slice(-6)}`
-        : source === 'default'
+        : source === 'invited'
+          ? `USING A FRIEND’S APP …${id.slice(-6)} (FROM AN INVITE)`
+          : source === 'default'
           ? 'USING THE SITE’S DEFAULT APP (INVITE-ONLY)'
           : 'NO SPOTIFY APP SET UP YET';
     $('.setup-default').hidden = !hasDefaultClientId() || source === 'default';
