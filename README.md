@@ -1,7 +1,8 @@
 # Winamp-style player for Spotify
 
 A nostalgic, Winamp-inspired player for Spotify that runs in your browser: a pixel-LCD main window, playlist
-editor with search, a 10-band equalizer, 14 visualizations (including MilkDrop presets) and switchable skins.
+editor with search, a 10-band equalizer, 14 visualizations (including MilkDrop presets) and a free **skin
+marketplace** with 100,000+ classic Winamp skins from the 2000s.
 
 ![Screenshot](docs/screenshot.png)
 
@@ -26,10 +27,14 @@ That's up to 5 people, including you.
 
 **Tips:**
 - **EQ engine:** click **ENGINE** in the equalizer and follow the prompt (share the player tab with audio). The
-  bands then really change the sound, and the visualizations follow the real music.
-- **Visualizations:** press **V** or Ctrl+Shift+K for the visualization window. Pick a style, or leave it on AUTO
+  equalizer's controls unlock once it's connected; they then really change the sound, and the visualizations
+  follow the real music.
+- **Visualizations:** click **VISUALIZER** under the player, the **V** button, or press Ctrl+Shift+K (Cmd+Shift+K on a Mac). Pick a style, or leave it on AUTO
   to follow the skin.
-- **Shortcuts:** Z X C V B = previous / play / pause / stop / next. J = search. Ctrl+D = double size.
+- **Skins:** click **SKIN MARKETPLACE** under the player (or **SKINS…** / **A**), or press **M** (or Alt+S), to open the marketplace. It browses the Winamp Skin Museum's
+  100,000+ classic skins: **TRY** previews one, **GET** keeps it. You can also drop any classic `.wsz` file onto
+  the page. Classic Winamp 2.x skins are supported; Winamp 3/5 "modern" skins aren't.
+- **Shortcuts:** Z X C V B = previous / play / pause / stop / next. J = search. M = skins. Ctrl+D = double size.
 
 ## Privacy
 There is no server. Everything runs in your browser. Spotify login uses PKCE, so there is no client secret. Your
@@ -54,6 +59,9 @@ Redirect URI.
 - MilkDrop rendering by [butterchurn](https://github.com/jberg/butterchurn) and
   [butterchurn-presets](https://github.com/jberg/butterchurn-presets) (MIT). The presets were made by the
   MilkDrop community.
-- All other artwork, skins and visualizations are original.
+- Classic skins are browsed from the [Winamp Skin Museum](https://skins.webamp.org/) by the Webamp project and
+  downloaded on demand; they aren't hosted here, and each skin is © its author. The sprite map for classic skins
+  comes from [Webamp](https://github.com/captbaritone/webamp) (MIT).
+- The built-in skins, all other artwork and the visualizations are original.
 
 Not affiliated with, endorsed by, or sponsored by Spotify or Winamp. Spotify is a trademark of Spotify AB.

@@ -5,6 +5,9 @@ import { drawTime, TIME_H, TIME_W } from './lcdFont';
 import { slider } from './slider';
 import { toggleSetup } from './setup';
 import { toggleBigVis } from '../vis/visWindow';
+import { openMarketplace } from '../market/open';
+import { onWszChange } from '../wsz/active';
+import { drawSkinTime, hasSkinDigits, setSkinText } from '../wsz/render';
 import { getSkin, SKINS, swatchGradient } from '../skins';
 import { mountVisualizer, VIS_H, VIS_W } from './visualizer';
 import prevIcon from '../assets/prev.svg?raw';
@@ -33,7 +36,7 @@ const html = /* html */ `
   <div class="body">
     <div class="clutter">
       <button data-clutter="o" title="Spotify setup / account">O</button>
-      <button data-clutter="a" title="Always on top (n/a)" disabled>A</button>
+      <button data-clutter="a" title="Skin marketplace (M)">A</button>
       <button data-clutter="i" title="Track info">I</button>
       <button data-clutter="d" title="Double size">D</button>
       <button data-clutter="v" title="Visualization window (Ctrl+Shift+K)">V</button>
@@ -77,6 +80,7 @@ const html = /* html */ `
         (k) =>
           `<button class="skin-swatch" data-skin="${k.id}" title="${k.name}" aria-label="${k.name} skin" style="--sw:${swatchGradient(k)}"></button>`,
       ).join('')}
+      <button class="toggle skins-more" title="Skin marketplace: thousands of classic skins, all free (M)">SKINS…</button>
       <span class="skin-name"></span>
     </div>
   </div>
@@ -136,6 +140,8 @@ export function mountMainWindow(root: HTMLElement) {
     value: () => balance,
     onInput: (f) => {
       balance = Math.abs(f - 0.5) < 0.08 ? 0.5 : f;
+      // Classic skins have 28 balance frames: centre (0) to fully panned (27).
+      $('.balance').style.setProperty('--bal-frame', String(Math.round(Math.abs(balance - 0.5) * 2 * 27)));
       const pct = Math.round(Math.abs(balance - 0.5) * 200);
       store.set({ hint: `BALANCE: ${pct === 0 ? 'CENTER' : `${pct}% ${balance < 0.5 ? 'LEFT' : 'RIGHT'}`}` });
     },
@@ -164,6 +170,8 @@ export function mountMainWindow(root: HTMLElement) {
   on('[data-clutter="o"]', () => toggleSetup());
   on('[data-clutter="d"]', () => toggleScale());
   on('[data-clutter="v"]', () => toggleBigVis());
+  on('[data-clutter="a"]', () => openMarketplace());
+  on('.skins-more', () => openMarketplace());
   on('[data-clutter="i"]', () => {
     const t = store.get().track;
     if (t) showInfo(`${t.artists} - ${t.name} [${t.album}]`);
@@ -229,12 +237,13 @@ export function mountMainWindow(root: HTMLElement) {
     if (text !== shownText) {
       shownText = text;
       offset = 0;
-      marqueeText.textContent = text;
+      // Classic skins draw the title with their TEXT.BMP pixel font.
+      setSkinText(marqueeText, text);
       marqueeText.style.transform = '';
       loopWidth = 0;
       // Only scroll when the text doesn't fit.
       if (scroll && marqueeText.scrollWidth > marquee.clientWidth) {
-        marqueeText.textContent = `${text}  ***  ${text}  ***  `;
+        setSkinText(marqueeText, `${text}  ***  ${text}  ***  `);
         loopWidth = marqueeText.scrollWidth / 2;
       }
       lastStep = now + 1000; // brief pause before scrolling
@@ -246,6 +255,17 @@ export function mountMainWindow(root: HTMLElement) {
   }
   requestAnimationFrame(tickMarquee);
 
+  // Classic skin changed: redraw everything that uses its fonts.
+  const renderSkinText = () => {
+    shownText = '';
+    setSkinText($('.kbps'), '256');
+    setSkinText($('.khz'), '44');
+    const digits = hasSkinDigits();
+    timeCanvas.width = digits ? 63 : TIME_W;
+    timeCanvas.height = digits ? 13 : TIME_H;
+  };
+  onWszChange(renderSkinText);
+
   // ---- Render state ----
   store.subscribe((s) => {
     win.classList.toggle('shaded', s.shaded);
@@ -254,7 +274,8 @@ export function mountMainWindow(root: HTMLElement) {
     const noTime = !s.track || s.stopped;
     const remaining = s.timeMode === 'remaining' && !noTime;
     const shown = remaining ? s.durationMs - s.positionMs : s.positionMs;
-    drawTime(timeCtx, noTime ? 0 : shown, remaining, getSkin(s.skin).lcd, !s.track);
+    if (hasSkinDigits()) drawSkinTime(timeCtx, noTime ? 0 : shown, remaining, !s.track);
+    else drawTime(timeCtx, noTime ? 0 : shown, remaining, getSkin(s.skin).lcd, !s.track);
     shadeInfo.textContent = s.track ? `${remaining ? '-' : ''}${formatTime(noTime ? 0 : shown)}` : '';
 
     playInd.dataset.state = !s.track || s.stopped ? 'stopped' : s.paused ? 'paused' : 'playing';
@@ -268,6 +289,7 @@ export function mountMainWindow(root: HTMLElement) {
 
     const vol = $('.volume');
     vol.style.setProperty('--vol-hue', String(Math.round(120 - s.volume * 120)));
+    vol.style.setProperty('--vol-frame', String(Math.round(s.volume * 27)));
 
     win.querySelectorAll<HTMLElement>('.skin-swatch').forEach((b) => b.classList.toggle('active', b.dataset.skin === s.skin));
     $('.skin-name').textContent = getSkin(s.skin).name.toUpperCase();
@@ -294,7 +316,7 @@ export function togglePlaylist(force?: boolean) {
 }
 
 export function setSkin(id: string) {
-  const skin = getSkin(id).id;
+  const skin = id.startsWith('wsz:') ? id : getSkin(id).id;
   store.set({ skin });
   persist('wa.skin', skin);
 }

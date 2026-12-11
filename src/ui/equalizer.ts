@@ -1,11 +1,9 @@
 // Equalizer window.
 //
 // Spotify's Web Playback SDK plays DRM-protected audio inside its own cross-origin
-// iframe, so this page cannot filter it directly. Two modes:
-// - ENGINE live: the EQ engine window (src/engine) captures this tab's audio and
-//   applies the preamp and all 10 bands for real.
-// - Otherwise: the preamp scales SDK volume (outputVolume in spotify/player.ts) and
-//   the bands only shape the response curve and the visualizer.
+// iframe, so this page cannot filter it directly. The EQ engine window (src/engine)
+// captures this tab's audio and applies the preamp and all 10 bands for real, so the
+// controls are locked (with a "connect the engine" overlay) until it's live.
 
 import { engineAvailable, openEngine } from '../eqEngineLink';
 import { controls } from '../spotify/player';
@@ -13,6 +11,8 @@ import { getSkin } from '../skins';
 import { EQ_BANDS, EQ_MAX_DB, store, type State } from '../state';
 import { slider } from './slider';
 import { toggleEq } from './mainWindow';
+import { activeWsz } from '../wsz/active';
+import { eqGraphArt } from '../wsz/render';
 
 export const BAND_LABELS = ['60', '170', '310', '600', '1K', '3K', '6K', '12K', '14K', '16K'];
 
@@ -60,6 +60,7 @@ const html = /* html */ `
       ${Object.keys(PRESETS).map((name) => `<option value="${name}">${name}</option>`).join('')}
     </select>
 
+    <button class="eq-lock" type="button"><span></span></button>
     <div class="eq-slider vslider preamp"><div class="thumb"></div></div>
     <span class="eq-label preamp-label">PREAMP</span>
 
@@ -89,7 +90,20 @@ export function mountEqualizer(root: HTMLElement) {
   const presets = $<HTMLSelectElement>('.eq-presets');
 
   $('.tb-close').addEventListener('click', () => toggleEq(false));
-  $('.eq-on').addEventListener('click', () => controls.setEq({ on: !store.get().eq.on }));
+  // Everything below only works while the EQ engine is live (it's what applies the EQ).
+  const locked = () => store.get().eqEngine !== 'live';
+  const nudge = () => {
+    store.set({ hint: engineAvailable() ? 'CONNECT THE EQ ENGINE FIRST (ENGINE BUTTON)' : 'THE EQUALIZER NEEDS CHROME OR EDGE' });
+    setTimeout(() => store.get().hint?.startsWith('CONNECT THE EQ') && store.set({ hint: null }), 2500);
+    engineBtn.classList.remove('nudge');
+    void engineBtn.offsetWidth; // restart the animation
+    engineBtn.classList.add('nudge');
+  };
+  $('.eq-on').addEventListener('click', () => (locked() ? nudge() : controls.setEq({ on: !store.get().eq.on })));
+  $('.eq-lock').addEventListener('click', () => {
+    nudge();
+    if (engineAvailable()) openEngine();
+  });
   const engineBtn = $<HTMLButtonElement>('.eq-engine');
   if (!engineAvailable()) {
     engineBtn.disabled = true;
@@ -97,6 +111,10 @@ export function mountEqualizer(root: HTMLElement) {
   }
   engineBtn.addEventListener('click', () => openEngine());
   presets.addEventListener('change', () => {
+    if (locked()) {
+      presets.value = '';
+      return nudge();
+    }
     const curve = PRESETS[presets.value];
     if (curve) {
       controls.setEq({ bands: [...curve], on: true });
@@ -106,6 +124,8 @@ export function mountEqualizer(root: HTMLElement) {
     presets.value = '';
   });
 
+  // Preamp first, then the 10 bands (same order as the values used for sprite frames).
+  const sliderEls = [$('.preamp'), ...win.querySelectorAll<HTMLElement>('.band')];
   const sliders = [
     slider($('.preamp'), {
       width: SLIDER_LEN,
@@ -148,6 +168,14 @@ export function mountEqualizer(root: HTMLElement) {
     const live = s.eqEngine === 'live';
     engineBtn.dataset.state = s.eqEngine;
     win.classList.toggle('engine-live', live);
+    win.classList.toggle('eq-locked', !live);
+    presets.disabled = !live;
+    $('.eq-lock').hidden = live;
+    $('.eq-lock span').textContent = !engineAvailable()
+      ? 'THE EQUALIZER NEEDS CHROME OR EDGE'
+      : s.eqEngine === 'waiting'
+        ? 'START THE EQ ENGINE WINDOW TO USE THE EQUALIZER'
+        : 'CLICK TO CONNECT THE EQ ENGINE';
     if (engineAvailable()) {
       engineBtn.title = {
         off: 'Real EQ: opens the EQ engine window',
@@ -158,11 +186,9 @@ export function mountEqualizer(root: HTMLElement) {
     }
     $('.preamp').title = live
       ? 'Preamp: real gain (limited to avoid clipping). Double-click to reset.'
-      : "Preamp: scales playback volume (can't exceed 100%). Double-click to reset.";
+      : 'Preamp: connect the EQ engine to use it.';
     for (const el of win.querySelectorAll<HTMLElement>('.band')) {
-      el.title = live
-        ? `${el.dataset.label}Hz. Double-click to reset.`
-        : `${el.dataset.label}Hz – visual only until the EQ ENGINE is live. Double-click to reset.`;
+      el.title = live ? `${el.dataset.label}Hz. Double-click to reset.` : `${el.dataset.label}Hz: connect the EQ engine to use it.`;
     }
   }
 
@@ -176,7 +202,14 @@ export function mountEqualizer(root: HTMLElement) {
       renderEngine(s);
     }
     for (const sl of sliders) sl.render();
-    const key = `${s.skin}|${s.eq.on}|${s.eq.bands.join(',')}`;
+    // Classic skins: pick each slider's background frame (28 frames, 14 per row).
+    const fracs = [toFrac(s.eq.preamp), ...s.eq.bands.map(toFrac)];
+    sliderEls.forEach((el, i) => {
+      const frame = Math.round(fracs[i] * 27);
+      el.style.setProperty('--fx', String(frame % 14));
+      el.style.setProperty('--fy', String(Math.floor(frame / 14)));
+    });
+    const key = `${s.skin}|${activeWsz()?.id}|${s.eq.on}|${s.eq.bands.join(',')}`;
     if (key !== drawn) {
       drawn = key;
       drawResponse(respCtx, s);
@@ -188,10 +221,19 @@ export function mountEqualizer(root: HTMLElement) {
 function drawResponse(ctx: CanvasRenderingContext2D, s: State) {
   const { lcd } = getSkin(s.skin);
   const mid = (RESP_H - 1) / 2;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, RESP_W, RESP_H);
-  ctx.fillStyle = lcd.ghost;
-  for (let x = 0; x < RESP_W; x += 2) ctx.fillRect(x, Math.round(mid), 1, 1);
+  // Classic skins supply the graph background and a colour per row for the line.
+  const art = eqGraphArt();
+  if (art) {
+    ctx.drawImage(art.bg, 0, 294, RESP_W, RESP_H, 0, 0, RESP_W, RESP_H);
+  } else if (activeWsz()?.sprites.has('EQ_WINDOW_BACKGROUND')) {
+    // Classic skin without graph art: let its EQ background show through, as Winamp does.
+    ctx.clearRect(0, 0, RESP_W, RESP_H);
+  } else {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, RESP_W, RESP_H);
+    ctx.fillStyle = lcd.ghost;
+    for (let x = 0; x < RESP_W; x += 2) ctx.fillRect(x, Math.round(mid), 1, 1);
+  }
 
   const b = s.eq.bands;
   const at = (i: number) => b[Math.max(0, Math.min(EQ_BANDS - 1, i))];
@@ -213,7 +255,15 @@ function drawResponse(ctx: CanvasRenderingContext2D, s: State) {
     const y = Math.round(mid - (db / EQ_MAX_DB) * mid);
     const from = prevY < 0 ? y : prevY;
     const top = Math.min(from, y);
-    ctx.fillRect(x, top, 1, Math.max(1, Math.abs(from - y)));
+    const h = Math.max(1, Math.abs(from - y));
+    if (art && s.eq.on) {
+      for (let k = 0; k < h; k++) {
+        ctx.fillStyle = art.lineColors[Math.min(RESP_H - 1, top + k)];
+        ctx.fillRect(x, top + k, 1, 1);
+      }
+    } else {
+      ctx.fillRect(x, top, 1, h);
+    }
     prevY = y;
   }
 }

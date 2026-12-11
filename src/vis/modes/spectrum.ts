@@ -33,7 +33,7 @@ export class SpectrumMode implements VisMode {
     const base = Math.round(h * 0.7);
     const maxH = base - h * 0.06;
 
-    const key = `${pal.skinId}|${w}|${h}`;
+    const key = `${pal.key}|${w}|${h}`;
     if (key !== this.gradKey) {
       this.gradKey = key;
       this.grad = ctx.createLinearGradient(0, base, 0, base - maxH);

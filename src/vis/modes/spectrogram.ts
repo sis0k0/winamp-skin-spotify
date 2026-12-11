@@ -32,8 +32,8 @@ export class SpectrogramMode implements VisMode {
   render(f: AudioFrame, _t: number, _dt: number, pal: VisPalette) {
     if (!f.active) return;
     const { ctx, w, h } = this;
-    if (this.colorsKey !== pal.skinId) {
-      this.colorsKey = pal.skinId;
+    if (this.colorsKey !== pal.key) {
+      this.colorsKey = pal.key;
       // Black → skin ramp → white.
       this.colors = ['#000', ...pal.ramp(30), pal.peak];
     }

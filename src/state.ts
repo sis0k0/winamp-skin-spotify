@@ -158,13 +158,19 @@ let state: State = {
   playlistOpen: saved('wa.playlistOpen', true),
   timeMode: saved<'elapsed' | 'remaining'>('wa.timeMode', 'elapsed'),
   visMode: saved<'bars' | 'scope'>('wa.visMode', 'bars'),
-  skin: getSkin(saved<string>('wa.skin', DEFAULT_SKIN)).id,
+  skin: initialSkin(),
   eq: loadEq(),
   eqOpen: saved('wa.eqOpen', false),
   eqEngine: 'off',
   setupOpen: false,
   bigVis: { open: false, mode: 'auto', w: 400, h: 300, locked: false, ...saved<Partial<BigVisState>>('wa.bigVis', {}) },
 };
+
+/** Built-in skins resolve now; classic (.wsz) skins load later from IndexedDB. */
+function initialSkin(): string {
+  const id = saved<string>('wa.skin', DEFAULT_SKIN);
+  return id.startsWith('wsz:') ? id : getSkin(id).id;
+}
 
 function loadEq(): EqState {
   const raw = saved<Partial<EqState>>('wa.eq', {});

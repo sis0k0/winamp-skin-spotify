@@ -38,8 +38,8 @@ export class FireMode implements VisMode {
   }
 
   private buildLut(pal: VisPalette) {
-    if (this.lutKey === pal.skinId) return;
-    this.lutKey = pal.skinId;
+    if (this.lutKey === pal.key) return;
+    this.lutKey = pal.key;
     // Low heat stays black so cooling embers vanish instead of leaving a haze.
     const stops: [number, number, number][] = [[0, 0, 0], [0, 0, 0], pal.rgb[0], pal.rgb[1], pal.rgb[2], [255, 255, 255]];
     const at = [0, 0.18, 0.4, 0.62, 0.85, 1];
