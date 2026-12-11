@@ -46,9 +46,9 @@ npm run dev                  # http://127.0.0.1:5173 (add http://127.0.0.1:5173/
 ## Deploy (GitHub Pages)
 `.github/workflows/deploy.yml` builds every push and pull request, and deploys `main` to GitHub Pages
 (Settings → Pages → Source: GitHub Actions). The site is served from `/<repo>/`, set through `BASE_PATH`. `404.html`
-is a copy of the app, so Spotify's `/callback` redirect works without server rewrites. The optional repo variable
-`SPOTIFY_CLIENT_ID` is the site's default app (public by design, invite-only). Register
-`https://<user>.github.io/<repo>/callback` as a Redirect URI in that Spotify app.
+is a copy of the app, so Spotify's `/callback` redirect works without server rewrites. The deployed site has no
+built-in Spotify app: every visitor sets up their own, which adds `https://<user>.github.io/<repo>/callback` as its
+Redirect URI.
 
 ## Credits
 - MilkDrop rendering by [butterchurn](https://github.com/jberg/butterchurn) and

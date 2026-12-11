@@ -27,8 +27,8 @@ jobs:
         env:
           # GitHub Pages serves the site from /<repo>/.
           BASE_PATH: /${{ github.event.repository.name }}/
-          # The site's default Spotify app (public by design). Visitors can use their own instead.
-          VITE_SPOTIFY_CLIENT_ID: ${{ vars.SPOTIFY_CLIENT_ID }}
+          # No default Spotify app: every visitor logs in through their own (SPOTIFY SETUP window).
+          VITE_SPOTIFY_CLIENT_ID: ''
       # Pages has no rewrites: unknown paths (like /callback after Spotify login) get 404.html,
       # so make that the app too. The URL and its ?code=… query are preserved.
       - run: cp dist/index.html dist/404.html
