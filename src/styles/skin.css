@@ -1021,3 +1021,94 @@ body.engine-page #engine {
     linear-gradient(135deg, transparent 45%, var(--btn-lo) 45% 55%, transparent 55%) 0 0 / 3px 3px;
   opacity: 0.8;
 }
+
+/* ---------- Spotify setup window ---------- */
+
+.setup-window[hidden] {
+  display: none;
+}
+.setup-body {
+  padding: 4px 8px 8px;
+  font: 7px/1.45 var(--ui-font);
+  color: var(--label);
+  user-select: text;
+}
+.setup-body b {
+  color: var(--title-text);
+  font-weight: normal;
+}
+.setup-body a {
+  color: var(--title-on);
+}
+.setup-status {
+  padding: 3px 4px;
+  font: 5px/1.2 var(--pixel-font);
+}
+.setup-why {
+  margin: 5px 0 3px;
+}
+.setup-steps {
+  margin: 0;
+  padding-left: 11px;
+}
+.setup-steps li {
+  margin: 2px 0;
+}
+.setup-copy {
+  display: flex;
+  gap: 3px;
+  margin: 2px 0;
+}
+.setup-uri {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 3px;
+  font: 7px/1.2 ui-monospace, Menlo, monospace;
+  color: var(--lcd-on);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.setup-body .toggle {
+  height: 11px;
+  padding: 0 4px;
+}
+.setup-form {
+  display: flex;
+  gap: 3px;
+  margin-top: 3px;
+}
+.setup-input {
+  flex: 1;
+  min-width: 0;
+  height: 11px;
+  padding: 0 3px;
+  font: 7px/1 ui-monospace, Menlo, monospace;
+  color: var(--pl-text);
+  background: var(--lcd-bg);
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi);
+}
+.setup-input:focus {
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi), 0 0 0 1px var(--title-on);
+}
+.setup-error {
+  min-height: 9px;
+  color: var(--lcd-warn);
+}
+.setup-friends summary {
+  cursor: pointer;
+  color: var(--title-on);
+}
+.setup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 3px;
+  margin-top: 5px;
+}
+.setup-actions [hidden] {
+  display: none;
+}

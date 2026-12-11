@@ -3,6 +3,7 @@ import { controls } from '../spotify/player';
 import { formatTime, persist, store, type State } from '../state';
 import { drawTime, TIME_H, TIME_W } from './lcdFont';
 import { slider } from './slider';
+import { toggleSetup } from './setup';
 import { toggleBigVis } from '../vis/visWindow';
 import { getSkin, SKINS, swatchGradient } from '../skins';
 import { mountVisualizer, VIS_H, VIS_W } from './visualizer';
@@ -31,7 +32,7 @@ const html = /* html */ `
 
   <div class="body">
     <div class="clutter">
-      <button data-clutter="o" title="Log out">O</button>
+      <button data-clutter="o" title="Spotify setup / account">O</button>
       <button data-clutter="a" title="Always on top (n/a)" disabled>A</button>
       <button data-clutter="i" title="Track info">I</button>
       <button data-clutter="d" title="Double size">D</button>
@@ -160,7 +161,7 @@ export function mountMainWindow(root: HTMLElement) {
   on('.tb-min', () => togglePlaylist());
   on('.tb-shade', () => store.set({ shaded: !store.get().shaded }));
   on('.tb-close', () => confirmLogout());
-  on('[data-clutter="o"]', () => confirmLogout());
+  on('[data-clutter="o"]', () => toggleSetup());
   on('[data-clutter="d"]', () => toggleScale());
   on('[data-clutter="v"]', () => toggleBigVis());
   on('[data-clutter="i"]', () => {

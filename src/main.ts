@@ -1,5 +1,7 @@
 import './styles/skin.css';
 import { handleCallback, hasClientId, isLoggedIn, onAuthLost, scheduleRefresh } from './auth';
+import { getMe } from './spotify/api';
+import { mountSetup, toggleSetup } from './ui/setup';
 import { onRateLimit } from './spotify/api';
 import { controls, initPlayer, reportError } from './spotify/player';
 import { getSkin, applySkin } from './skins';
@@ -14,6 +16,7 @@ function mountUi() {
   const stage = document.getElementById('stage')!;
   applySkin(getSkin(store.get().skin));
   mountMainWindow(stage);
+  mountSetup(stage);
   mountEqualizer(stage);
   mountPlaylist(stage);
   mountVisWindow();
@@ -72,14 +75,19 @@ async function boot() {
   bindKeys();
 
   if (!hasClientId()) {
-    showMessage('Set VITE_SPOTIFY_CLIENT_ID in .env.local and restart the dev server', 'error');
+    showMessage('Click here to set up Spotify', 'error', { action: 'setup' });
+    toggleSetup(true);
     return;
   }
 
   try {
     await handleCallback();
   } catch (err) {
-    showMessage(`Login failed: ${(err as Error).message} - click to retry`, 'error', { action: 'login' });
+    // Most failures here are a wrong Client ID or a redirect URI missing from the app.
+    showMessage(`Login failed: ${(err as Error).message} - check your app's Client ID and Redirect URI`, 'error', {
+      action: 'setup',
+    });
+    toggleSetup(true);
     return;
   }
 
@@ -95,6 +103,14 @@ async function boot() {
     showMessage('Session expired - click here to log in', 'error', { action: 'login' });
   });
   onRateLimit((sec) => showMessage(`Rate limited by Spotify - retrying in ${sec}s`, 'info', { ms: sec * 1000 }));
+
+  // Fail fast (with a clear message) if this account isn't allowlisted on the app.
+  try {
+    await getMe();
+  } catch (err) {
+    reportError(err);
+    return;
+  }
 
   reloadPlaylists();
   try {
