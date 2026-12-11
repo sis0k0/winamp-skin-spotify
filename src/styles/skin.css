@@ -507,6 +507,157 @@ canvas.vis {
   display: block;
 }
 
+/* ---------- Equalizer window ---------- */
+
+.eq-window {
+  height: 116px;
+}
+.eq-window .body {
+  position: absolute;
+  inset: 0;
+}
+.eq-window .body > * {
+  position: absolute;
+}
+.eq-on {
+  left: 14px;
+  top: 18px;
+  width: 26px;
+}
+.eq-engine {
+  left: 42px;
+  top: 18px;
+  width: 40px;
+}
+.eq-engine[data-state='waiting'] .led {
+  animation: led-blink 0.8s steps(1) infinite;
+}
+.eq-engine[data-state='live'] {
+  color: var(--toggle-on);
+}
+.eq-engine[data-state='live'] .led {
+  background: var(--lcd-on);
+  box-shadow: 0 0 2px var(--lcd-on);
+}
+.eq-engine[data-state='error'] .led {
+  background: var(--lcd-warn);
+}
+@keyframes led-blink {
+  0% { background: var(--lcd-on); box-shadow: 0 0 2px var(--lcd-on); }
+  50% { background: var(--led-off); box-shadow: none; }
+}
+.eq-resp {
+  left: 86px;
+  top: 17px;
+  width: 113px;
+  height: 19px;
+  box-shadow: 0 0 0 1px var(--chrome-dark), 1px 1px 0 1px var(--chrome-hi);
+}
+.eq-presets {
+  left: 214px;
+  top: 18px;
+  width: 47px;
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0 3px;
+  text-align: center;
+  cursor: pointer;
+}
+.eq-presets option {
+  font: 9px var(--ui-font);
+  color: #000;
+  background: #fff;
+  text-align: left;
+}
+
+.vslider {
+  top: 38px;
+  width: 14px;
+  height: 63px;
+  cursor: pointer;
+  touch-action: none;
+}
+.vslider::before {
+  /* groove */
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--chrome-lo);
+  box-shadow: inset 1px 1px 0 #000, 1px 0 0 var(--chrome-hi);
+}
+.vslider::after {
+  /* centre (0 dB) tick */
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 31px;
+  height: 1px;
+  background: var(--chrome-hi);
+  opacity: 0.6;
+}
+.vslider .thumb {
+  position: absolute;
+  left: 1px;
+  width: 12px;
+  height: 11px;
+  z-index: 1;
+  background: var(--btn);
+  box-shadow:
+    inset 1px 1px 0 var(--btn-hi),
+    inset -1px -1px 0 var(--btn-lo),
+    0 0 0 1px #000;
+}
+.vslider .thumb::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 5px;
+  height: 1px;
+  background: var(--btn-lo);
+}
+.vslider.dragging .thumb {
+  background: var(--btn-hi);
+}
+.eq-window.eq-off .vslider.band .thumb {
+  opacity: 0.6;
+}
+.vslider.preamp {
+  left: 21px;
+}
+.eq-label {
+  top: 104px;
+  width: 18px;
+  text-align: center;
+  font: 5px/1 var(--pixel-font);
+  color: var(--label);
+}
+.preamp-label {
+  left: 12px;
+  width: 32px;
+}
+.eq-scale {
+  left: 46px;
+  width: 28px;
+  text-align: right;
+  font: 5px/1 var(--pixel-font);
+  color: var(--label);
+}
+.eq-scale.top {
+  top: 40px;
+}
+.eq-scale.mid {
+  top: 67px;
+}
+.eq-scale.bot {
+  top: 94px;
+}
+
 /* ---------- Playlist window ---------- */
 
 .playlist-window {
@@ -688,4 +839,61 @@ canvas.vis {
   font: 5px/1 var(--pixel-font);
   color: var(--lcd-on);
   white-space: nowrap;
+}
+
+/* ---------- EQ engine window (eq-engine.html) ---------- */
+
+body.engine-page {
+  padding: 8px;
+  justify-content: flex-start;
+}
+body.engine-page #engine {
+  zoom: 1.5;
+  user-select: none;
+  -webkit-font-smoothing: none;
+}
+.engine-window {
+  width: 200px;
+}
+.engine-body {
+  padding: 4px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.engine-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.engine-start {
+  width: 42px;
+  flex: none;
+}
+.engine-meter {
+  position: relative;
+  flex: 1;
+  height: 8px;
+}
+.engine-meter i {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  bottom: 1px;
+  width: 0;
+  background: linear-gradient(90deg, var(--lcd-on), var(--title-on) 75%, var(--lcd-warn));
+  transition: width 60ms linear;
+}
+.engine-status {
+  padding: 3px 4px;
+  font: 5px/1.2 var(--pixel-font);
+}
+.engine-status.error,
+.engine-status.warn {
+  color: var(--lcd-warn);
+}
+.engine-help {
+  margin: 0;
+  font: 7px/1.35 var(--ui-font);
+  color: var(--label);
 }

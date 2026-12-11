@@ -1,5 +1,5 @@
 import { AuthError, getAccessToken, isLoggedIn, login } from '../auth';
-import { clearMessage, persist, showMessage, store, type Repeat } from '../state';
+import { clearMessage, persist, showMessage, store, type EqState, type Repeat, type State } from '../state';
 import { ApiError, getPlaylistTracks, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
@@ -8,6 +8,35 @@ const REPEAT_MODES: Repeat[] = ['off', 'context', 'track'];
 
 let player: Spotify.Player | null = null;
 let activated = false;
+
+/**
+ * What the SDK actually plays at: the volume slider scaled by the EQ preamp.
+ * The SDK can't amplify past 1.0, so positive preamp only helps below max volume.
+ * When the EQ engine is live it applies the preamp itself (as real gain), so it's skipped here.
+ */
+export function outputVolume(s: Pick<State, 'volume' | 'eq' | 'eqEngine'>): number {
+  const gain = s.eq.on && s.eqEngine !== 'live' ? 10 ** (s.eq.preamp / 20) : 1;
+  return Math.max(0, Math.min(1, s.volume * gain));
+}
+
+// Throttle SDK volume calls while sliders are being dragged.
+let volumeTimer: number | undefined;
+let volumeDirty = false;
+function pushVolume() {
+  if (!player) return;
+  if (volumeTimer !== undefined) {
+    volumeDirty = true;
+    return;
+  }
+  guard(() => player!.setVolume(outputVolume(store.get())));
+  volumeTimer = window.setTimeout(() => {
+    volumeTimer = undefined;
+    if (volumeDirty) {
+      volumeDirty = false;
+      pushVolume();
+    }
+  }, 100);
+}
 
 // Smooth local clock: last known position from the SDK + time elapsed since.
 let basePosition = 0;
@@ -115,7 +144,7 @@ export async function initPlayer(): Promise<void> {
 
   player = new Spotify.Player({
     name: PLAYER_NAME,
-    volume: store.get().volume,
+    volume: outputVolume(store.get()),
     getOAuthToken: (cb) => {
       getAccessToken()
         .then(cb)
@@ -269,7 +298,20 @@ export const controls = {
     const volume = Math.max(0, Math.min(1, v));
     store.set({ volume });
     persist('wa.volume', volume);
-    if (player) await guard(() => player!.setVolume(volume));
+    pushVolume();
+  },
+
+  /** Re-send the effective volume to the SDK (e.g. when the EQ engine starts/stops). */
+  refreshVolume() {
+    pushVolume();
+  },
+
+  /** Update EQ settings; the preamp is applied to playback volume. */
+  setEq(patch: Partial<EqState>) {
+    const eq = { ...store.get().eq, ...patch };
+    store.set({ eq });
+    persist('wa.eq', eq);
+    if ('on' in patch || 'preamp' in patch) pushVolume();
   },
 
   async toggleShuffle() {
