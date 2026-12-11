@@ -26,6 +26,18 @@ export interface PlaylistTrack {
   playable: boolean;
 }
 
+export const EQ_BANDS = 10;
+/** Slider range of every EQ control, in dB. */
+export const EQ_MAX_DB = 12;
+
+export interface EqState {
+  on: boolean;
+  /** dB, -12..+12. Applied to playback as a volume multiplier. */
+  preamp: number;
+  /** dB per band, -12..+12. Visual only (see equalizer.ts). */
+  bands: number[];
+}
+
 export interface LcdMessage {
   text: string;
   kind: 'info' | 'error';
@@ -73,6 +85,9 @@ export interface State {
   timeMode: 'elapsed' | 'remaining';
   visMode: 'bars' | 'scope';
   skin: string;
+
+  eq: EqState;
+  eqOpen: boolean;
 }
 
 const saved = <T>(key: string, fallback: T): T => {
@@ -123,7 +138,16 @@ let state: State = {
   timeMode: saved<'elapsed' | 'remaining'>('wa.timeMode', 'elapsed'),
   visMode: saved<'bars' | 'scope'>('wa.visMode', 'bars'),
   skin: getSkin(saved<string>('wa.skin', DEFAULT_SKIN)).id,
+  eq: loadEq(),
+  eqOpen: saved('wa.eqOpen', false),
 };
+
+function loadEq(): EqState {
+  const raw = saved<Partial<EqState>>('wa.eq', {});
+  const clamp = (v: unknown) => (typeof v === 'number' && isFinite(v) ? Math.max(-EQ_MAX_DB, Math.min(EQ_MAX_DB, v)) : 0);
+  const bands = Array.from({ length: EQ_BANDS }, (_, i) => clamp(raw.bands?.[i]));
+  return { on: raw.on ?? true, preamp: clamp(raw.preamp), bands };
+}
 
 type Listener = (s: State, prev: State) => void;
 const listeners = new Set<Listener>();

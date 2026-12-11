@@ -2,6 +2,7 @@ import { logout } from '../auth';
 import { controls } from '../spotify/player';
 import { formatTime, persist, store, type State } from '../state';
 import { drawTime, TIME_H, TIME_W } from './lcdFont';
+import { slider } from './slider';
 import { getSkin, SKINS, swatchGradient } from '../skins';
 import { mountVisualizer, VIS_H, VIS_W } from './visualizer';
 import prevIcon from '../assets/prev.svg?raw';
@@ -51,7 +52,7 @@ const html = /* html */ `
 
     <div class="slider volume" title="Volume"><div class="thumb"></div></div>
     <div class="slider balance" title="Balance"><div class="thumb"></div></div>
-    <button class="toggle eq" disabled title="Equalizer (n/a)">EQ</button>
+    <button class="toggle eq" title="Equalizer">EQ</button>
     <button class="toggle pl" title="Playlist">PL</button>
 
     <div class="slider seek" title="Seek"><div class="thumb"></div></div>
@@ -78,67 +79,6 @@ const html = /* html */ `
     </div>
   </div>
 `;
-
-interface SliderOpts {
-  /** Logical (unscaled) widths of the groove and thumb. */
-  width: number;
-  thumbW: number;
-  /** Fraction [0..1] the thumb should show when not being dragged. */
-  value: () => number;
-  onInput?: (frac: number) => void;
-  onCommit?: (frac: number) => void;
-}
-
-/** A Winamp-style horizontal slider: groove + draggable thumb. */
-function slider(el: HTMLElement, opts: SliderOpts) {
-  const thumb = el.querySelector<HTMLElement>('.thumb')!;
-  let dragging = false;
-  let dragFrac = 0;
-
-  const fracAt = (clientX: number) => {
-    // Use ratios so this works regardless of CSS zoom.
-    const r = el.getBoundingClientRect();
-    const thumbPx = (opts.thumbW / opts.width) * r.width;
-    return Math.max(0, Math.min(1, (clientX - r.left - thumbPx / 2) / (r.width - thumbPx)));
-  };
-
-  const place = (frac: number) => {
-    thumb.style.left = `${Math.round(frac * (opts.width - opts.thumbW))}px`;
-  };
-
-  el.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    dragging = true;
-    el.classList.add('dragging');
-    el.setPointerCapture(e.pointerId);
-    dragFrac = fracAt(e.clientX);
-    place(dragFrac);
-    opts.onInput?.(dragFrac);
-  });
-  el.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    dragFrac = fracAt(e.clientX);
-    place(dragFrac);
-    opts.onInput?.(dragFrac);
-  });
-  const end = () => {
-    if (!dragging) return;
-    dragging = false;
-    el.classList.remove('dragging');
-    opts.onCommit?.(dragFrac);
-  };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
-
-  return {
-    render() {
-      if (!dragging) place(opts.value());
-    },
-    get dragging() {
-      return dragging;
-    },
-  };
-}
 
 export function mountMainWindow(root: HTMLElement) {
   const win = document.createElement('div');
@@ -212,6 +152,7 @@ export function mountMainWindow(root: HTMLElement) {
   on('.tbtn.next', () => controls.next());
   on('.tbtn.eject', () => togglePlaylist(true));
   on('.toggle.pl', () => togglePlaylist());
+  on('.toggle.eq', () => toggleEq());
   on('.toggle.shuffle', () => controls.toggleShuffle());
   on('.toggle.repeat', () => controls.cycleRepeat());
   on('.tb-menu', () => toggleScale());
@@ -321,6 +262,7 @@ export function mountMainWindow(root: HTMLElement) {
     $('.toggle.repeat').classList.toggle('on', s.repeat !== 'off');
     $('.toggle.repeat').classList.toggle('one', s.repeat === 'track');
     $('.toggle.pl').classList.toggle('on', s.playlistOpen);
+    $('.toggle.eq').classList.toggle('on', s.eqOpen);
 
     const vol = $('.volume');
     vol.style.setProperty('--vol-hue', String(Math.round(120 - s.volume * 120)));
@@ -335,6 +277,12 @@ export function mountMainWindow(root: HTMLElement) {
   win.querySelectorAll<HTMLElement>('.skin-swatch').forEach((b) =>
     b.addEventListener('click', () => setSkin(b.dataset.skin!)),
   );
+}
+
+export function toggleEq(force?: boolean) {
+  const eqOpen = force ?? !store.get().eqOpen;
+  store.set({ eqOpen });
+  persist('wa.eqOpen', eqOpen);
 }
 
 export function togglePlaylist(force?: boolean) {
