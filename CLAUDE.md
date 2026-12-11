@@ -51,4 +51,5 @@ Apps are in **Development Mode**: only allowlisted accounts can log in, max **5 
 - `npm run dev` — dev server on `127.0.0.1:5173`. `npm run build` — type-check (`tsc`) + production build into `dist/`.
 - Layout: `src/auth.ts` (PKCE + token refresh), `src/spotify/api.ts` (Web API wrapper: 401 refresh, 429 backoff), `src/spotify/player.ts` (SDK + transport controls + error→LCD mapping), `src/state.ts` (store), `src/ui/*` (main window, playlist, visualizer, LCD digits), `src/styles/skin.css`.
 - All artwork is original CSS/SVG; do not add copyrighted Winamp skin assets.
+- Search (playlist window): typing filters the loaded playlist client-side; Enter/SPOTIFY runs a catalog track search (`searchTracks` in `src/spotify/api.ts`, 10 results per page — the Dev Mode cap — with a MORE row). Results play via `uris` so next/prev walk them. `J` focuses the search box, Esc clears it.
 - Deploying elsewhere requires an `https` redirect URI registered in the dashboard, `VITE_*` env vars set at build time, and the host serving `index.html` for `/callback` (SPA fallback). The app assumes it is served from the domain root.

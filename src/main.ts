@@ -5,7 +5,7 @@ import { controls, initPlayer, reportError } from './spotify/player';
 import { getSkin, applySkin } from './skins';
 import { showMessage, store } from './state';
 import { mountMainWindow, togglePlaylist, toggleScale } from './ui/mainWindow';
-import { mountPlaylist, reloadPlaylists } from './ui/playlist';
+import { focusSearch, mountPlaylist, reloadPlaylists } from './ui/playlist';
 
 function mountUi() {
   const stage = document.getElementById('stage')!;
@@ -42,6 +42,7 @@ function bindKeys() {
       case 'v': controls.stop(); break;
       case 'b': controls.next(); break;
       case 'l': togglePlaylist(true); break;
+      case 'j': togglePlaylist(true); focusSearch(); break;
       case 's': controls.toggleShuffle(); break;
       case 'r': controls.cycleRepeat(); break;
       case 'arrowleft': if (s.track) controls.seek(s.positionMs - 5000); break;

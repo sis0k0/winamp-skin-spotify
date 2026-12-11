@@ -536,6 +536,59 @@ canvas.vis {
   background-repeat: no-repeat;
   cursor: pointer;
 }
+.pl-search {
+  display: flex;
+  gap: 3px;
+  padding: 0 6px 4px;
+}
+.pl-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 12px;
+  font: 8px var(--ui-font);
+  color: var(--pl-text);
+  background: var(--lcd-bg);
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi);
+  padding: 0 3px;
+  outline: none;
+  appearance: none;
+  user-select: text;
+}
+.pl-search-input::placeholder {
+  color: var(--pl-text);
+  opacity: 0.4;
+}
+.pl-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+.pl-search-input:focus {
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi), 0 0 0 1px var(--title-on);
+}
+.pl-search .toggle {
+  height: 12px;
+}
+.pl-search-clear {
+  width: 12px;
+}
+.pl-search-go {
+  width: 34px;
+}
+.playlist-window.searching .pl-search-go {
+  color: var(--toggle-on);
+}
+.pl-more {
+  padding: 0 3px;
+  text-align: center;
+  font: 5px/13px var(--pixel-font);
+  opacity: 0.8;
+  cursor: pointer;
+}
+.pl-more:hover {
+  opacity: 1;
+  background: var(--pl-select);
+}
 .pl-select option {
   background: var(--lcd-bg);
   color: var(--pl-text);

@@ -1,6 +1,6 @@
 import { AuthError, getAccessToken, isLoggedIn, login } from '../auth';
 import { clearMessage, persist, showMessage, store, type Repeat } from '../state';
-import { ApiError, getPlaylistTracks, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
+import { ApiError, getPlaylistTracks, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const PLAYER_NAME = 'Winamp';
@@ -171,6 +171,40 @@ function needReady(): Spotify.Player | null {
   return player;
 }
 
+type PlayBody = Parameters<typeof startPlayback>[1];
+
+/** Start playback on our device; if Spotify lost the device, re-register it and retry once. */
+async function startWithRetry(body: PlayBody) {
+  const { deviceId } = store.get();
+  if (!deviceId) return;
+  store.set({ stopped: false });
+  try {
+    await startPlayback(deviceId, body);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      await guard(async () => {
+        await transferPlayback(deviceId, false);
+        await startPlayback(deviceId, body);
+      });
+    } else {
+      reportError(err);
+    }
+  }
+}
+
+async function loadSearchPage(q: string, offset: number) {
+  const stale = () => store.get().searchView !== 'results' || store.get().searchResultsQuery !== q;
+  try {
+    const { tracks, hasMore } = await searchTracks(q, offset);
+    if (stale()) return;
+    const prev = store.get().searchResults.slice(0, offset);
+    store.set({ searchResults: [...prev, ...tracks], searchHasMore: hasMore && tracks.length === SEARCH_PAGE, searchLoading: false });
+  } catch (err) {
+    if (!stale()) store.set({ searchLoading: false });
+    reportError(err);
+  }
+}
+
 // ---- Transport -------------------------------------------------------------
 
 export const controls = {
@@ -261,24 +295,35 @@ export const controls = {
     const st = store.get();
     const pl = st.playlists.find((x) => x.id === st.selectedPlaylistId);
     if (!pl) return;
-    store.set({ stopped: false });
-    const body = { context_uri: pl.uri, offset: { position: index } };
-    try {
-      await startPlayback(st.deviceId!, body);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        // Device dropped out of Spotify Connect: re-register and retry once.
-        await guard(async () => {
-          await transferPlayback(st.deviceId!, false);
-          await startPlayback(st.deviceId!, body);
-        });
-      } else {
-        reportError(err);
-      }
-    }
+    await startWithRetry({ context_uri: pl.uri, offset: { position: index } });
+  },
+
+  /** Play a list of tracks (e.g. search results) starting at `index`; next/prev walk the list. */
+  async playUris(uris: string[], index: number) {
+    if (!needReady() || !uris[index]) return;
+    await startWithRetry({ uris, offset: { position: index } });
+  },
+
+  async search(query: string) {
+    const q = query.trim();
+    if (!q) return;
+    store.set({ searchView: 'results', searchResultsQuery: q, searchResults: [], searchLoading: true, searchHasMore: false });
+    await loadSearchPage(q, 0);
+  },
+
+  async searchMore() {
+    const st = store.get();
+    if (st.searchView !== 'results' || st.searchLoading || !st.searchHasMore) return;
+    store.set({ searchLoading: true });
+    await loadSearchPage(st.searchResultsQuery, st.searchResults.length);
+  },
+
+  clearSearch() {
+    store.set({ searchQuery: '', searchView: 'playlist', searchResultsQuery: '', searchResults: [], searchLoading: false, searchHasMore: false });
   },
 
   async selectPlaylist(id: string | null) {
+    if (store.get().selectedPlaylistId !== id) controls.clearSearch();
     store.set({ selectedPlaylistId: id, tracks: [], tracksLoading: !!id });
     persist('wa.playlist', id);
     if (!id) return;

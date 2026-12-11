@@ -57,6 +57,16 @@ export interface State {
   tracks: PlaylistTrack[];
   tracksLoading: boolean;
 
+  /** Text in the playlist search box: filters the playlist, Enter searches Spotify. */
+  searchQuery: string;
+  /** 'playlist' = the (filtered) selected playlist; 'results' = Spotify catalog results. */
+  searchView: 'playlist' | 'results';
+  /** The query the current catalog results belong to. */
+  searchResultsQuery: string;
+  searchResults: PlaylistTrack[];
+  searchLoading: boolean;
+  searchHasMore: boolean;
+
   scale: 1 | 2;
   shaded: boolean;
   playlistOpen: boolean;
@@ -101,6 +111,12 @@ let state: State = {
   selectedPlaylistId: saved<string | null>('wa.playlist', null),
   tracks: [],
   tracksLoading: false,
+  searchQuery: '',
+  searchView: 'playlist',
+  searchResultsQuery: '',
+  searchResults: [],
+  searchLoading: false,
+  searchHasMore: false,
   scale: saved<1 | 2>('wa.scale', 2),
   shaded: false,
   playlistOpen: saved('wa.playlistOpen', true),

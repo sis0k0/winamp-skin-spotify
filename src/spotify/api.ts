@@ -120,18 +120,32 @@ export async function getPlaylistTracks(id: string): Promise<PlaylistTrack[]> {
     { limit: 50, additional_types: 'track,episode' },
     5000,
   );
-  return entries.map((e): PlaylistTrack => {
-    const t = e?.item ?? e?.track;
-    if (!t) return { uri: '', name: '(unavailable)', artists: '', durationMs: 0, playable: false };
-    const artists = t.artists?.map((a: any) => a.name).join(', ') ?? t.show?.name ?? '';
-    return {
-      uri: t.uri,
-      name: t.name || '(untitled)',
-      artists,
-      durationMs: t.duration_ms ?? 0,
-      playable: !e.is_local && !t.is_local && t.is_playable !== false,
-    };
-  });
+  // Newer responses put the track under `item` (`track` may be a boolean flag).
+  return entries.map((e) => toTrack(e?.item ?? (typeof e?.track === 'object' ? e.track : null), !!e?.is_local));
+}
+
+/** Map a Spotify track/episode object to our list row shape. */
+function toTrack(t: any, isLocal = false): PlaylistTrack {
+  if (!t) return { uri: '', name: '(unavailable)', artists: '', durationMs: 0, playable: false };
+  return {
+    uri: t.uri,
+    name: t.name || '(untitled)',
+    artists: t.artists?.map((a: any) => a.name).join(', ') ?? t.show?.name ?? '',
+    durationMs: t.duration_ms ?? 0,
+    playable: !isLocal && !t.is_local && t.is_playable !== false,
+  };
+}
+
+/** Spotify caps Dev Mode search at 10 results per request. */
+export const SEARCH_PAGE = 10;
+const SEARCH_MAX_OFFSET = 1000;
+
+export async function searchTracks(q: string, offset = 0): Promise<{ tracks: PlaylistTrack[]; hasMore: boolean }> {
+  const json = await api<any>('/search', { query: { q, type: 'track', limit: SEARCH_PAGE, offset } });
+  const page = json?.tracks;
+  const tracks = (page?.items ?? []).filter(Boolean).map((t: any) => toTrack(t));
+  const hasMore = !!page?.next && offset + SEARCH_PAGE < SEARCH_MAX_OFFSET && tracks.length > 0;
+  return { tracks, hasMore };
 }
 
 export const transferPlayback = (deviceId: string, play = false) =>

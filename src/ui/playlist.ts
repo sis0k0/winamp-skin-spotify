@@ -1,9 +1,36 @@
 import { getMyPlaylists } from '../spotify/api';
 import { controls, reportError } from '../spotify/player';
-import { formatTime, store, type State } from '../state';
+import { formatTime, store, type PlaylistTrack, type State } from '../state';
 import { togglePlaylist } from './mainWindow';
 
 const ROW_H = 13;
+
+/** A row in the list: the track plus its index in the source list (playlist or results). */
+interface Row {
+  track: PlaylistTrack;
+  index: number;
+}
+
+let searchInput: HTMLInputElement | null = null;
+
+/** Focus the search box (J shortcut). */
+export function focusSearch() {
+  searchInput?.focus();
+  searchInput?.select();
+}
+
+/** Case-insensitive match where every word of the query must appear in "artists - name". */
+function matches(t: PlaylistTrack, words: string[]) {
+  const hay = `${t.artists} - ${t.name}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+function visibleRows(s: State): Row[] {
+  if (s.searchView === 'results') return s.searchResults.map((track, index) => ({ track, index }));
+  const rows = s.tracks.map((track, index) => ({ track, index }));
+  const words = s.searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length ? rows.filter((r) => matches(r.track, words)) : rows;
+}
 
 export function mountPlaylist(root: HTMLElement) {
   const win = document.createElement('div');
@@ -18,6 +45,12 @@ export function mountPlaylist(root: HTMLElement) {
     <div class="pl-picker">
       <select class="pl-select" title="Your playlists"></select>
     </div>
+    <div class="pl-search">
+      <input type="search" class="pl-search-input" placeholder="Filter playlist · Enter = search Spotify"
+        spellcheck="false" autocomplete="off" title="Type to filter, Enter to search Spotify (J)" />
+      <button class="toggle pl-search-clear" title="Clear search (Esc)">x</button>
+      <button class="toggle pl-search-go" title="Search Spotify for tracks">SPOTIFY</button>
+    </div>
     <div class="pl-list" tabindex="0"></div>
     <div class="pl-footer">
       <span class="pl-count"></span>
@@ -27,57 +60,109 @@ export function mountPlaylist(root: HTMLElement) {
   `;
   root.appendChild(win);
 
+  const title = win.querySelector<HTMLElement>('.tb-title')!;
   const select = win.querySelector<HTMLSelectElement>('.pl-select')!;
+  const input = win.querySelector<HTMLInputElement>('.pl-search-input')!;
   const list = win.querySelector<HTMLElement>('.pl-list')!;
   const count = win.querySelector<HTMLElement>('.pl-count')!;
   const total = win.querySelector<HTMLElement>('.pl-total')!;
-  let selectedRow = -1;
+  searchInput = input;
+
+  let rows: Row[] = [];
+  /** Position in `rows` of the selected row, or -1. */
+  let selected = -1;
 
   win.querySelector('.tb-close')!.addEventListener('click', () => togglePlaylist(false));
   win.querySelector('.pl-refresh')!.addEventListener('click', () => reloadPlaylists());
-  select.addEventListener('change', () => {
-    selectedRow = -1;
-    controls.selectPlaylist(select.value || null);
-  });
+  select.addEventListener('change', () => controls.selectPlaylist(select.value || null));
 
-  const rowIndex = (e: Event) => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>('.pl-row');
-    return row ? Number(row.dataset.i) : -1;
-  };
-  const play = (i: number) => {
-    if (i >= 0 && store.get().tracks[i]?.playable) controls.playFromPlaylist(i);
-  };
-
-  list.addEventListener('click', (e) => {
-    const i = rowIndex(e);
-    if (i >= 0) selectRow(i);
+  // ---- Search box ----
+  const runSearch = () => controls.search(input.value);
+  win.querySelector('.pl-search-go')!.addEventListener('click', runSearch);
+  win.querySelector('.pl-search-clear')!.addEventListener('click', () => {
+    controls.clearSearch();
+    input.focus();
   });
-  list.addEventListener('dblclick', (e) => play(rowIndex(e)));
-  list.addEventListener('keydown', (e) => {
-    const n = store.get().tracks.length;
-    if (!n) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+  input.addEventListener('input', () => {
+    // Editing the query after a catalog search goes back to filtering the playlist.
+    store.set({ searchQuery: input.value, searchView: 'playlist' });
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
       e.preventDefault();
-      e.stopPropagation();
-      selectRow(Math.max(0, Math.min(n - 1, selectedRow + (e.key === 'ArrowDown' ? 1 : -1))));
-      list.children[selectedRow]?.scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter') {
+      runSearch();
+    } else if (e.key === 'Escape') {
       e.preventDefault();
-      play(selectedRow);
+      controls.clearSearch();
+      input.blur();
+    } else if (e.key === 'ArrowDown' && rows.length) {
+      e.preventDefault();
+      list.focus();
+      selectRow(Math.max(0, selected));
     }
   });
 
-  function selectRow(i: number) {
+  // ---- List ----
+  const rowAt = (e: Event) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.pl-row, .pl-more');
+    if (!el) return -1;
+    return el.classList.contains('pl-more') ? -2 : Number(el.dataset.pos);
+  };
+
+  function play(pos: number) {
+    const row = rows[pos];
+    if (!row?.track.playable) return;
+    const s = store.get();
+    if (s.searchView === 'results') {
+      // Queue only playable results so the offset lines up with what Spotify receives.
+      const playable = s.searchResults.filter((t) => t.playable);
+      controls.playUris(
+        playable.map((t) => t.uri),
+        playable.indexOf(row.track),
+      );
+    } else {
+      controls.playFromPlaylist(row.index);
+    }
+  }
+
+  list.addEventListener('click', (e) => {
+    const pos = rowAt(e);
+    if (pos === -2) controls.searchMore();
+    else if (pos >= 0) selectRow(pos);
+  });
+  list.addEventListener('dblclick', (e) => {
+    const pos = rowAt(e);
+    if (pos >= 0) play(pos);
+  });
+  list.addEventListener('keydown', (e) => {
+    if (!rows.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'ArrowUp' && selected <= 0) {
+        input.focus();
+        return;
+      }
+      selectRow(Math.max(0, Math.min(rows.length - 1, selected + (e.key === 'ArrowDown' ? 1 : -1))));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      play(selected);
+    }
+  });
+
+  function selectRow(pos: number) {
     list.querySelector('.pl-row.selected')?.classList.remove('selected');
-    selectedRow = i;
-    list.children[i]?.classList.add('selected');
+    selected = pos;
+    const el = list.querySelector(`.pl-row[data-pos="${pos}"]`);
+    el?.classList.add('selected');
+    el?.scrollIntoView({ block: 'nearest' });
   }
 
   function renderPicker(s: State) {
     const opts = [
       `<option value="">${s.playlists.length ? '— choose a playlist —' : s.authed ? 'loading playlists…' : 'log in to see playlists'}</option>`,
       ...s.playlists.map(
-        (p) => `<option value="${escapeAttr(p.id)}">${escapeHtml(p.name)}${p.total ? ` (${p.total})` : ''}</option>`,
+        (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${p.total ? ` (${p.total})` : ''}</option>`,
       ),
     ];
     select.innerHTML = opts.join('');
@@ -85,39 +170,63 @@ export function mountPlaylist(root: HTMLElement) {
   }
 
   function renderRows(s: State) {
-    if (s.tracksLoading) {
-      list.innerHTML = '<div class="pl-empty">Loading…</div>';
+    rows = visibleRows(s);
+    selected = -1;
+    const inResults = s.searchView === 'results';
+
+    if (!rows.length) {
+      const loading = inResults ? s.searchLoading : s.tracksLoading;
+      const empty = loading
+        ? 'Loading…'
+        : inResults
+          ? 'No results.'
+          : s.searchQuery.trim() && s.tracks.length
+            ? 'No matches. Press Enter to search Spotify.'
+            : s.selectedPlaylistId
+              ? 'No tracks.'
+              : '';
+      list.innerHTML = empty ? `<div class="pl-empty">${empty}</div>` : '';
       return;
     }
-    if (!s.tracks.length) {
-      list.innerHTML = s.selectedPlaylistId ? '<div class="pl-empty">No tracks.</div>' : '';
-      return;
-    }
-    list.innerHTML = s.tracks
-      .map(
-        (t, i) => `
-        <div class="pl-row${t.playable ? '' : ' unplayable'}" data-i="${i}" data-uri="${escapeAttr(t.uri)}" style="height:${ROW_H}px">
-          <span class="pl-title">${i + 1}. ${escapeHtml(t.artists ? `${t.artists} - ${t.name}` : t.name)}</span>
+
+    const html = rows.map(
+      ({ track: t, index }, pos) => `
+        <div class="pl-row${t.playable ? '' : ' unplayable'}" data-pos="${pos}" data-uri="${escapeHtml(t.uri)}" style="height:${ROW_H}px">
+          <span class="pl-title">${index + 1}. ${escapeHtml(t.artists ? `${t.artists} - ${t.name}` : t.name)}</span>
           <span class="pl-dur">${t.durationMs ? formatTime(t.durationMs) : ''}</span>
         </div>`,
-      )
-      .join('');
-    if (selectedRow >= 0) list.children[selectedRow]?.classList.add('selected');
+    );
+    if (inResults && (s.searchHasMore || s.searchLoading)) {
+      html.push(`<div class="pl-more">${s.searchLoading ? 'Loading…' : '▼ MORE RESULTS'}</div>`);
+    }
+    list.innerHTML = html.join('');
   }
 
   function renderCurrent(s: State) {
     list.querySelector('.pl-row.current')?.classList.remove('current');
     const t = s.track;
     if (!t) return;
-    const row = [...list.children].find(
-      (r) => (r as HTMLElement).dataset.uri === t.uri || (t.linkedUri && (r as HTMLElement).dataset.uri === t.linkedUri),
+    const row = [...list.querySelectorAll<HTMLElement>('.pl-row')].find(
+      (r) => r.dataset.uri === t.uri || (!!t.linkedUri && r.dataset.uri === t.linkedUri),
     );
     row?.classList.add('current');
   }
 
-  function renderFooter(s: State) {
-    const ms = s.tracks.reduce((a, t) => a + t.durationMs, 0);
-    count.textContent = s.tracks.length ? `${s.tracks.length} tracks` : '';
+  function renderChrome(s: State) {
+    const inResults = s.searchView === 'results';
+    title.textContent = inResults ? `SEARCH: ${s.searchResultsQuery.toUpperCase()}` : 'PLAYLIST EDITOR';
+    if (input.value !== s.searchQuery) input.value = s.searchQuery;
+    win.classList.toggle('searching', inResults);
+
+    const filtering = !inResults && s.searchQuery.trim() !== '';
+    if (inResults) {
+      count.textContent = `${s.searchResults.length} results`;
+    } else if (filtering) {
+      count.textContent = `${rows.length} of ${s.tracks.length} tracks`;
+    } else {
+      count.textContent = s.tracks.length ? `${s.tracks.length} tracks` : '';
+    }
+    const ms = rows.reduce((a, r) => a + r.track.durationMs, 0);
     total.textContent = s.track ? `${formatTime(s.positionMs)}/${formatTime(ms)}` : formatTime(ms);
   }
 
@@ -125,10 +234,19 @@ export function mountPlaylist(root: HTMLElement) {
     win.hidden = !s.playlistOpen;
     if (s.playlists !== prev.playlists || s.authed !== prev.authed || s.playlists.length === 0) renderPicker(s);
     else if (select.value !== (s.selectedPlaylistId ?? '')) select.value = s.selectedPlaylistId ?? '';
-    const rowsChanged = s.tracks !== prev.tracks || s.tracksLoading !== prev.tracksLoading || list.childElementCount === 0;
+
+    const rowsChanged =
+      s === prev ||
+      s.tracks !== prev.tracks ||
+      s.tracksLoading !== prev.tracksLoading ||
+      s.searchQuery !== prev.searchQuery ||
+      s.searchView !== prev.searchView ||
+      s.searchResults !== prev.searchResults ||
+      s.searchLoading !== prev.searchLoading ||
+      s.searchHasMore !== prev.searchHasMore;
     if (rowsChanged) renderRows(s);
     if (rowsChanged || s.track?.uri !== prev.track?.uri) renderCurrent(s);
-    renderFooter(s);
+    renderChrome(s);
   });
 }
 
@@ -147,4 +265,3 @@ export async function reloadPlaylists() {
 function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
-const escapeAttr = escapeHtml;
