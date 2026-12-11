@@ -1273,6 +1273,20 @@ html.wsz .eq-window .toggle:not(:disabled):active {
   color: #fff;
   text-shadow: 0 1px 2px #000;
 }
+.market-shot {
+  position: relative;
+}
+.market-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 3px 5px;
+  font: 9px/1 var(--pixel-font) !important;
+  color: var(--lcd-bg, #000) !important;
+  background: var(--lcd-on);
+  text-shadow: none !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
 .market-card.upload {
   cursor: pointer;
 }
