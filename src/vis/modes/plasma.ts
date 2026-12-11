@@ -35,8 +35,8 @@ export class PlasmaMode implements VisMode {
   }
 
   private buildLut(pal: VisPalette) {
-    if (this.lutKey === pal.skinId) return;
-    this.lutKey = pal.skinId;
+    if (this.lutKey === pal.key) return;
+    this.lutKey = pal.key;
     // Loop through the skin colours with black dips for contrast.
     const stops = [[0, 0, 0], ...pal.rgb, [0, 0, 0]];
     for (let i = 0; i < 256; i++) {

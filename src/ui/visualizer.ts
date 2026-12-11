@@ -5,22 +5,22 @@
 import { getSpectrum } from '../eqEngineLink';
 import { toggleBigVis } from '../vis/visWindow';
 import { EQ_BANDS, persist, store } from '../state';
-import { barGradient, getSkin } from '../skins';
+import { barGradient, getSkin , type Skin } from '../skins';
 
 export const VIS_W = 76;
 export const VIS_H = 16;
 const BARS = 19; // 3px bar + 1px gap
 const FPS = 30;
 
-let skinId = '';
+let cachedFor: Skin | null = null;
 let barColors: string[] = [];
 
 /** Current skin's visualizer colours (bar gradient cached per skin). */
 function colors() {
-  const id = store.get().skin;
-  const skin = getSkin(id);
-  if (id !== skinId) {
-    skinId = id;
+  const skin = getSkin(store.get().skin);
+  // Keyed on the skin object: a classic skin's palette registers after its id is set.
+  if (skin !== cachedFor) {
+    cachedFor = skin;
     barColors = barGradient(skin.vis.bars, VIS_H);
   }
   return { ...skin.vis, barColors };

@@ -11,10 +11,17 @@ import { initEqEngineLink } from './eqEngineLink';
 import { mountEqualizer } from './ui/equalizer';
 import { mountVisWindow, toggleBigVis } from './vis/visWindow';
 import { focusSearch, mountPlaylist, reloadPlaylists } from './ui/playlist';
+import { activeWsz, onWszChange } from './wsz/active';
+import { openMarketplace } from './market/open';
+import { isWszSkin } from './skins';
+
+/** Classic-skin code (unzip, IndexedDB, marketplace) loads only when needed. */
+const library = () => import('./wsz/library');
+
 
 function mountUi() {
   const stage = document.getElementById('stage')!;
-  applySkin(getSkin(store.get().skin));
+  if (!isWszSkin(store.get().skin)) applySkin(getSkin(store.get().skin));
   mountMainWindow(stage);
   mountSetup(stage);
   mountEqualizer(stage);
@@ -27,8 +34,25 @@ function mountUi() {
     document.documentElement.style.setProperty('--scale', String(s.scale));
     if (s.skin !== applied) {
       applied = s.skin;
-      applySkin(getSkin(s.skin));
+      if (isWszSkin(s.skin) || activeWsz()) library().then((m) => m.showSkin(s.skin));
+      else applySkin(getSkin(s.skin));
     }
+  });
+  // Re-render everything once a classic skin's bitmaps/palette are ready.
+  onWszChange(() => store.set({}));
+
+  // Drop a .wsz/.zip skin anywhere to install it.
+  window.addEventListener('dragover', (e) => {
+    if ([...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) e.preventDefault();
+  });
+  window.addEventListener('drop', (e) => {
+    const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.(wsz|zip)$/i.test(f.name));
+    if (!file) return;
+    e.preventDefault();
+    library()
+      .then((m) => m.installFile(file))
+      .then(() => showMessage(`Skin installed: ${file.name}`, 'info'))
+      .catch((err) => showMessage((err as Error).message, 'info', { ms: 6000 }));
   });
 }
 
@@ -40,6 +64,11 @@ function bindKeys() {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       toggleBigVis();
+      return;
+    }
+    if (e.altKey && e.code === 'KeyS') {
+      e.preventDefault();
+      openMarketplace();
       return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {

@@ -1112,3 +1112,217 @@ body.engine-page #engine {
 .setup-actions [hidden] {
   display: none;
 }
+
+/* ---------- Classic (.wsz) skins: base rules (sprites come from src/wsz/apply.ts) ---------- */
+
+html.wsz .main-window,
+html.wsz .eq-window,
+html.wsz .playlist-window,
+html.wsz .main-window *,
+html.wsz .eq-window *,
+html.wsz .playlist-window .titlebar {
+  image-rendering: pixelated;
+}
+html.wsz .main-window {
+  height: 116px;
+}
+html.wsz .main-window.shaded {
+  height: 14px;
+}
+html.wsz .main-window .skins {
+  display: none;
+}
+html.wsz .main-window .toggle:not(:disabled):active,
+html.wsz .eq-window .toggle:not(:disabled):active {
+  padding-top: 0;
+}
+
+/* ---------- Skin marketplace ---------- */
+
+.skins-more {
+  height: 10px;
+  padding: 0 3px;
+  margin-left: 2px;
+}
+.market-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(3px);
+}
+.market {
+  width: min(1180px, calc(100vw - 48px));
+  height: min(860px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, var(--chrome-top), var(--chrome) 30%, var(--chrome-bot));
+  color: var(--label);
+  font: 13px/1.4 var(--ui-font);
+  box-shadow: inset 1px 1px 0 var(--chrome-hi), inset -1px -1px 0 var(--chrome-dark), 0 0 0 1px #000, 0 20px 60px rgba(0, 0, 0, 0.6);
+  user-select: none;
+}
+.market-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--chrome-dark);
+  background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.08) 3px 4px);
+}
+.market-title {
+  font: 14px/1 var(--pixel-font);
+  color: var(--title-on);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.market-title span {
+  color: var(--lcd-on);
+}
+.market-tabs {
+  display: flex;
+  gap: 4px;
+}
+.market button {
+  font: 11px/1 var(--pixel-font);
+  color: var(--btn-ink);
+  background: var(--btn);
+  border: 0;
+  padding: 6px 10px;
+  cursor: pointer;
+  box-shadow: inset 1px 1px 0 var(--btn-hi), inset -1px -1px 0 var(--btn-lo), 0 0 0 1px #000;
+}
+.market button:active,
+.market-tabs button.on {
+  box-shadow: inset -1px -1px 0 var(--btn-hi), inset 1px 1px 0 var(--btn-lo), 0 0 0 1px #000;
+  background: var(--btn-lo);
+  color: var(--btn-hi);
+}
+.market button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.market-search {
+  flex: 1;
+  min-width: 120px;
+  padding: 6px 8px;
+  font: 13px var(--ui-font);
+  color: var(--lcd-on);
+  background: var(--lcd-bg);
+  border: 0;
+  outline: none;
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi);
+  user-select: text;
+}
+.market-close {
+  margin-left: auto;
+}
+.market-note {
+  padding: 0 14px;
+  color: var(--lcd-warn);
+}
+.market-note:empty {
+  display: none;
+}
+.market-grid {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  align-content: start;
+  scrollbar-color: var(--btn) var(--chrome-lo);
+}
+.market-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--chrome-lo);
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi);
+}
+.market-card.current {
+  outline: 2px solid var(--lcd-on);
+  outline-offset: -1px;
+}
+.market-shot {
+  aspect-ratio: 275 / 348;
+  display: grid;
+  place-items: center;
+  background: #000;
+  overflow: hidden;
+}
+.market-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.market-shot span {
+  font: 12px var(--pixel-font);
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+.market-card.upload {
+  cursor: pointer;
+}
+.market-card.upload .market-shot {
+  background: repeating-linear-gradient(45deg, var(--chrome) 0 10px, var(--chrome-lo) 10px 20px);
+}
+.market-name {
+  color: var(--title-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.market-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.market-actions .get,
+.market-actions .apply {
+  flex: 1;
+}
+.market-actions .museum {
+  margin-left: auto;
+  color: var(--title-on);
+  text-decoration: none;
+  font-size: 15px;
+}
+.market-err {
+  color: var(--lcd-warn);
+  font-size: 12px;
+}
+.market-err:empty {
+  display: none;
+}
+.market-more {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 14px 10px;
+}
+.market-more button[hidden] {
+  display: none;
+}
+.market-foot {
+  padding: 8px 14px;
+  border-top: 1px solid var(--chrome-dark);
+  font-size: 12px;
+}
+.market-foot a {
+  color: var(--title-on);
+}
+.market-foot b {
+  color: var(--title-text);
+}
+.market-tip {
+  float: right;
+  opacity: 0.8;
+}

@@ -5,6 +5,8 @@ import type { AudioFrame } from './audioFrame';
 
 export interface VisPalette {
   skinId: string;
+  /** Changes whenever the colours change (use for caches; skinId can keep its value). */
+  key: string;
   /** Bar colours bottom → top (3 stops). */
   stops: [string, string, string];
   peak: string;
@@ -26,14 +28,19 @@ const hex = (h: string): [number, number, number] => {
 };
 
 let cached: VisPalette | null = null;
+let cachedSkin: unknown = null;
+let version = 0;
 
 export function paletteFor(skinId: string): VisPalette {
-  if (cached?.skinId === skinId) return cached;
   const skin = getSkin(skinId);
+  // Keyed on the skin object: a classic skin's palette registers after its id is set.
+  if (cached && cachedSkin === skin) return cached;
+  cachedSkin = skin;
   const ramps = new Map<number, string[]>();
   const accent = skin.vars['--title-on'] ?? skin.lcd.on;
   cached = {
     skinId,
+    key: `${skinId}#${++version}`,
     stops: skin.vis.bars,
     peak: skin.vis.peak,
     grid: skin.vis.grid,

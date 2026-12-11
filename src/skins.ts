@@ -39,7 +39,7 @@ export interface Skin {
   };
 }
 
-interface Palette {
+export interface Palette {
   pageBg: string; pageGlow: string;
   chrome: string; chromeTop: string; chromeBot: string; chromeHi: string; chromeLo: string; chromeDark: string;
   btn: string; btnHi: string; btnLo: string; btnInk: string; tbtnTop: string; tbtnBot: string;
@@ -57,7 +57,7 @@ function rgba(hex: string, a: number) {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-function vars(p: Palette): Record<string, string> {
+export function vars(p: Palette): Record<string, string> {
   return {
     '--page-bg': p.pageBg,
     '--page-glow': p.pageGlow,
@@ -226,7 +226,17 @@ export const SKINS: Skin[] = [
 
 export const DEFAULT_SKIN = SKINS[0].id;
 
-export const getSkin = (id: string): Skin => SKINS.find((s) => s.id === id) ?? SKINS[0];
+/** Skins added at runtime (classic .wsz skins get a palette derived from their bitmaps). */
+const dynamicSkins = new Map<string, Skin>();
+export function registerSkin(skin: Skin) {
+  dynamicSkins.set(skin.id, skin);
+}
+
+export const isBuiltinSkin = (id: string) => SKINS.some((s) => s.id === id);
+/** Classic Winamp skins are stored as `wsz:<id>`. */
+export const isWszSkin = (id: string) => id.startsWith('wsz:');
+
+export const getSkin = (id: string): Skin => dynamicSkins.get(id) ?? SKINS.find((s) => s.id === id) ?? SKINS[0];
 
 /** CSS gradient string for a skin's selector swatch. */
 export const swatchGradient = (s: Skin) => `linear-gradient(135deg, ${s.swatch.join(', ')})`;

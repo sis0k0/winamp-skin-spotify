@@ -13,6 +13,8 @@ import { getSkin } from '../skins';
 import { EQ_BANDS, EQ_MAX_DB, store, type State } from '../state';
 import { slider } from './slider';
 import { toggleEq } from './mainWindow';
+import { activeWsz } from '../wsz/active';
+import { eqGraphArt } from '../wsz/render';
 
 export const BAND_LABELS = ['60', '170', '310', '600', '1K', '3K', '6K', '12K', '14K', '16K'];
 
@@ -106,6 +108,8 @@ export function mountEqualizer(root: HTMLElement) {
     presets.value = '';
   });
 
+  // Preamp first, then the 10 bands (same order as the values used for sprite frames).
+  const sliderEls = [$('.preamp'), ...win.querySelectorAll<HTMLElement>('.band')];
   const sliders = [
     slider($('.preamp'), {
       width: SLIDER_LEN,
@@ -176,7 +180,14 @@ export function mountEqualizer(root: HTMLElement) {
       renderEngine(s);
     }
     for (const sl of sliders) sl.render();
-    const key = `${s.skin}|${s.eq.on}|${s.eq.bands.join(',')}`;
+    // Classic skins: pick each slider's background frame (28 frames, 14 per row).
+    const fracs = [toFrac(s.eq.preamp), ...s.eq.bands.map(toFrac)];
+    sliderEls.forEach((el, i) => {
+      const frame = Math.round(fracs[i] * 27);
+      el.style.setProperty('--fx', String(frame % 14));
+      el.style.setProperty('--fy', String(Math.floor(frame / 14)));
+    });
+    const key = `${s.skin}|${activeWsz()?.id}|${s.eq.on}|${s.eq.bands.join(',')}`;
     if (key !== drawn) {
       drawn = key;
       drawResponse(respCtx, s);
@@ -188,10 +199,16 @@ export function mountEqualizer(root: HTMLElement) {
 function drawResponse(ctx: CanvasRenderingContext2D, s: State) {
   const { lcd } = getSkin(s.skin);
   const mid = (RESP_H - 1) / 2;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, RESP_W, RESP_H);
-  ctx.fillStyle = lcd.ghost;
-  for (let x = 0; x < RESP_W; x += 2) ctx.fillRect(x, Math.round(mid), 1, 1);
+  // Classic skins supply the graph background and a colour per row for the line.
+  const art = eqGraphArt();
+  if (art) {
+    ctx.drawImage(art.bg, 0, 294, RESP_W, RESP_H, 0, 0, RESP_W, RESP_H);
+  } else {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, RESP_W, RESP_H);
+    ctx.fillStyle = lcd.ghost;
+    for (let x = 0; x < RESP_W; x += 2) ctx.fillRect(x, Math.round(mid), 1, 1);
+  }
 
   const b = s.eq.bands;
   const at = (i: number) => b[Math.max(0, Math.min(EQ_BANDS - 1, i))];
@@ -213,7 +230,15 @@ function drawResponse(ctx: CanvasRenderingContext2D, s: State) {
     const y = Math.round(mid - (db / EQ_MAX_DB) * mid);
     const from = prevY < 0 ? y : prevY;
     const top = Math.min(from, y);
-    ctx.fillRect(x, top, 1, Math.max(1, Math.abs(from - y)));
+    const h = Math.max(1, Math.abs(from - y));
+    if (art && s.eq.on) {
+      for (let k = 0; k < h; k++) {
+        ctx.fillStyle = art.lineColors[Math.min(RESP_H - 1, top + k)];
+        ctx.fillRect(x, top + k, 1, 1);
+      }
+    } else {
+      ctx.fillRect(x, top, 1, h);
+    }
     prevY = y;
   }
 }
