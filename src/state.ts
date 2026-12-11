@@ -1,3 +1,5 @@
+import { DEFAULT_SKIN, getSkin } from './skins';
+
 export type Repeat = 'off' | 'context' | 'track';
 
 export interface TrackInfo {
@@ -60,6 +62,7 @@ export interface State {
   playlistOpen: boolean;
   timeMode: 'elapsed' | 'remaining';
   visMode: 'bars' | 'scope';
+  skin: string;
 }
 
 const saved = <T>(key: string, fallback: T): T => {
@@ -103,6 +106,7 @@ let state: State = {
   playlistOpen: saved('wa.playlistOpen', true),
   timeMode: saved<'elapsed' | 'remaining'>('wa.timeMode', 'elapsed'),
   visMode: saved<'bars' | 'scope'>('wa.visMode', 'bars'),
+  skin: getSkin(saved<string>('wa.skin', DEFAULT_SKIN)).id,
 };
 
 type Listener = (s: State, prev: State) => void;

@@ -3,32 +3,6 @@
 :root {
   --scale: 2;
 
-  --page-bg: #15151c;
-
-  --chrome: #3a3a4c;
-  --chrome-hi: #5a5a72;
-  --chrome-lo: #20202c;
-  --chrome-dark: #101018;
-
-  --btn: #b8b8c4;
-  --btn-hi: #e8e8f0;
-  --btn-lo: #6c6c7c;
-  --btn-ink: #2a2a36;
-
-  --title-on: #e8c050;
-  --title-on-lo: #7a5a10;
-  --title-text: #fff8d8;
-
-  --lcd-bg: #000;
-  --lcd-on: #00e000;
-  --lcd-dim: #0b4a0b;
-  --lcd-warn: #ff5040;
-
-  --pl-bg: #000;
-  --pl-text: #00e000;
-  --pl-current: #fff;
-  --pl-select: #1a2a9a;
-
   --pixel-font: 'Silkscreen', ui-monospace, 'Courier New', monospace;
   --ui-font: Tahoma, Verdana, Arial, sans-serif;
 }
@@ -41,7 +15,7 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background: radial-gradient(ellipse at top, #22222e 0%, var(--page-bg) 70%) fixed;
+  background: radial-gradient(ellipse at top, var(--page-glow) 0%, var(--page-bg) 70%) fixed;
   color: var(--lcd-on);
 }
 
@@ -92,7 +66,7 @@ canvas {
   width: 275px;
   background:
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 2px),
-    linear-gradient(180deg, #44445a 0%, var(--chrome) 40%, #30303f 100%);
+    linear-gradient(180deg, var(--chrome-top) 0%, var(--chrome) 40%, var(--chrome-bot) 100%);
   box-shadow:
     inset 1px 1px 0 var(--chrome-hi),
     inset -1px -1px 0 var(--chrome-dark),
@@ -128,7 +102,7 @@ canvas {
   display: none;
   font: 7px/1 var(--pixel-font);
   color: var(--lcd-on);
-  background: #000;
+  background: var(--lcd-bg);
   padding: 1px 3px;
 }
 .tb-btn {
@@ -153,7 +127,7 @@ canvas {
 /* ---------- Main window ---------- */
 
 .main-window {
-  height: 116px;
+  height: 128px;
 }
 .main-window .body {
   position: absolute;
@@ -188,13 +162,13 @@ canvas {
 .clutter button {
   height: 8px;
   font: 5px/8px var(--pixel-font);
-  color: #8a8aa0;
+  color: var(--clutter);
 }
 .clutter button:not(:disabled):hover {
   color: var(--title-on);
 }
 .clutter button:disabled {
-  color: #4a4a5a;
+  color: var(--clutter-dis);
 }
 
 .lcd-panel {
@@ -299,7 +273,7 @@ canvas.vis {
 }
 .label {
   font: 5px/1 var(--pixel-font);
-  color: #a8a8bc;
+  color: var(--label);
   top: 42px;
 }
 .kbps-label {
@@ -316,7 +290,7 @@ canvas.vis {
 }
 .main-window.playing .stereo {
   color: var(--lcd-on);
-  text-shadow: 0 0 2px rgba(0, 224, 0, 0.6);
+  text-shadow: 0 0 2px var(--lcd-glow);
 }
 
 /* ---------- Sliders ---------- */
@@ -380,7 +354,7 @@ canvas.vis {
   height: 13px;
 }
 .balance::before {
-  background: linear-gradient(90deg, #a03020, #2a8a20 45%, #2a8a20 55%, #a03020);
+  background: linear-gradient(90deg, var(--bal-edge), var(--bal-mid) 45%, var(--bal-mid) 55%, var(--bal-edge));
 }
 .volume .thumb,
 .balance .thumb {
@@ -425,12 +399,12 @@ canvas.vis {
   color: var(--btn-lo);
 }
 .toggle.on {
-  color: #0a5a0a;
+  color: var(--toggle-on);
 }
 .toggle .led {
   width: 3px;
   height: 3px;
-  background: #3a4a3a;
+  background: var(--led-off);
   box-shadow: inset -1px -1px 0 rgba(0, 0, 0, 0.4);
 }
 .toggle.on .led {
@@ -460,7 +434,7 @@ canvas.vis {
   width: 23px;
 }
 .pl.on {
-  color: #0a5a0a;
+  color: var(--toggle-on);
   text-shadow: 0 0 1px var(--lcd-on);
 }
 
@@ -475,7 +449,7 @@ canvas.vis {
   display: grid;
   place-items: center;
   color: var(--btn-ink);
-  background: linear-gradient(180deg, #d0d0da, var(--btn) 50%, #a0a0ae);
+  background: linear-gradient(180deg, var(--tbtn-top), var(--btn) 50%, var(--tbtn-bot));
   box-shadow:
     inset 1px 1px 0 var(--btn-hi),
     inset -1px -1px 0 var(--btn-lo),
@@ -491,7 +465,7 @@ canvas.vis {
   color: #000;
 }
 .tbtn:active {
-  background: linear-gradient(180deg, #8a8a98, #a8a8b6);
+  background: linear-gradient(180deg, var(--btn-lo), var(--tbtn-bot));
   box-shadow:
     inset 1px 1px 0 var(--btn-lo),
     inset -1px -1px 0 var(--btn-hi),
@@ -549,7 +523,7 @@ canvas.vis {
   height: 13px;
   font: 8px var(--ui-font);
   color: var(--pl-text);
-  background: #000;
+  background: var(--lcd-bg);
   border: 0;
   box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi);
   padding: 0 2px;
@@ -563,7 +537,7 @@ canvas.vis {
   cursor: pointer;
 }
 .pl-select option {
-  background: #000;
+  background: var(--lcd-bg);
   color: var(--pl-text);
 }
 .pl-list {
@@ -609,7 +583,7 @@ canvas.vis {
   gap: 6px;
   padding: 0 6px;
   font: 5px/1 var(--pixel-font);
-  color: #a8a8bc;
+  color: var(--label);
 }
 .pl-count {
   flex: 1;
@@ -621,4 +595,44 @@ canvas.vis {
 }
 .pl-refresh {
   width: 34px;
+}
+
+.logo path {
+  fill: var(--logo-fill);
+  stroke: var(--logo-stroke);
+}
+
+/* ---------- Skin selector ---------- */
+
+.skins {
+  left: 16px;
+  top: 111px;
+  right: 10px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.skins-label {
+  font: 5px/1 var(--pixel-font);
+  color: var(--label);
+  margin-right: 2px;
+}
+.skin-swatch {
+  width: 14px;
+  height: 9px;
+  background: var(--sw);
+  box-shadow: 0 0 0 1px #000, inset 1px 1px 0 rgba(255, 255, 255, 0.35), inset -1px -1px 0 rgba(0, 0, 0, 0.35);
+}
+.skin-swatch:hover {
+  filter: brightness(1.2);
+}
+.skin-swatch.active {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--lcd-on);
+}
+.skin-name {
+  margin-left: auto;
+  font: 5px/1 var(--pixel-font);
+  color: var(--lcd-on);
+  white-space: nowrap;
 }

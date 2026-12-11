@@ -2,15 +2,24 @@ import './styles/skin.css';
 import { handleCallback, hasClientId, isLoggedIn, onAuthLost, scheduleRefresh } from './auth';
 import { onRateLimit } from './spotify/api';
 import { controls, initPlayer, reportError } from './spotify/player';
+import { getSkin, applySkin } from './skins';
 import { showMessage, store } from './state';
 import { mountMainWindow, togglePlaylist, toggleScale } from './ui/mainWindow';
 import { mountPlaylist, reloadPlaylists } from './ui/playlist';
 
 function mountUi() {
   const stage = document.getElementById('stage')!;
+  applySkin(getSkin(store.get().skin));
   mountMainWindow(stage);
   mountPlaylist(stage);
-  store.subscribe((s) => stage.style.setProperty('--scale', String(s.scale)));
+  let applied = '';
+  store.subscribe((s) => {
+    stage.style.setProperty('--scale', String(s.scale));
+    if (s.skin !== applied) {
+      applied = s.skin;
+      applySkin(getSkin(s.skin));
+    }
+  });
 }
 
 function bindKeys() {
