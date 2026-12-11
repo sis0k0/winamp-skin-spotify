@@ -21,6 +21,8 @@ body {
 
 body {
   display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
   justify-content: center;
   align-items: flex-start;
   padding: 24px 16px;
@@ -896,4 +898,126 @@ body.engine-page #engine {
   margin: 0;
   font: 7px/1.35 var(--ui-font);
   color: var(--label);
+}
+
+/* ---------- Visualization window ---------- */
+
+.vis-window {
+  zoom: var(--scale);
+  width: auto;
+  user-select: none;
+  -webkit-font-smoothing: none;
+}
+.vis-screen {
+  position: relative;
+  margin: 0 6px;
+  background: #000;
+  overflow: hidden;
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi);
+}
+.vis-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+}
+.vis-badge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 2px 3px;
+  font: 5px/1 var(--pixel-font);
+  color: var(--lcd-on);
+  background: rgba(0, 0, 0, 0.6);
+  opacity: 0.75;
+  pointer-events: auto;
+  z-index: 1;
+}
+.vis-badge[hidden],
+.vis-loading[hidden] {
+  display: none;
+}
+.vis-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 7px/1 var(--pixel-font);
+  color: var(--lcd-on);
+}
+.vis-screen:fullscreen {
+  zoom: 1;
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0;
+}
+.vis-screen:fullscreen .vis-badge {
+  zoom: var(--scale);
+}
+.vis-footer {
+  position: relative;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 14px 0 6px;
+}
+.vis-footer .toggle {
+  height: 11px;
+  padding: 0 3px;
+}
+.vis-mode {
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  width: 66px;
+  cursor: pointer;
+  text-align: center;
+}
+.vis-mode option {
+  font: 9px var(--ui-font);
+  color: #000;
+  background: #fff;
+  text-align: left;
+}
+.vis-md {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.vis-window.milkdrop .vis-md {
+  display: inline-flex;
+}
+.vis-prev,
+.vis-next {
+  width: 12px;
+  font-size: 5px;
+}
+.vis-preset {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 7px/1 var(--ui-font);
+  color: var(--label);
+}
+.vis-spacer {
+  flex: 1;
+}
+.vis-full {
+  width: 26px;
+}
+.vis-grip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 9px;
+  height: 9px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background:
+    linear-gradient(135deg, transparent 45%, var(--btn-lo) 45% 55%, transparent 55%) 0 0 / 3px 3px;
+  opacity: 0.8;
 }

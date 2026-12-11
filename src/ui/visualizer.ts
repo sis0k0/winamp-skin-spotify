@@ -3,6 +3,7 @@
 // pseudo-beat, animated only while music is actually playing.
 
 import { getSpectrum } from '../eqEngineLink';
+import { toggleBigVis } from '../vis/visWindow';
 import { EQ_BANDS, persist, store } from '../state';
 import { barGradient, getSkin } from '../skins';
 
@@ -144,6 +145,7 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
   grid();
   requestAnimationFrame(frame);
 
+  canvas.addEventListener('dblclick', () => toggleBigVis(true));
   canvas.addEventListener('click', () => {
     const visMode = store.get().visMode === 'bars' ? 'scope' : 'bars';
     store.set({ visMode });

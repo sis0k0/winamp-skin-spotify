@@ -2,8 +2,26 @@
 // chrome, plus the colours the canvas-drawn parts (LCD digits, visualizer) need.
 // All original colour schemes; no third-party skin assets.
 
+export type VisModeId =
+  | 'milkdrop'
+  | 'waves'
+  | 'spectrum'
+  | 'tunnel'
+  | 'plasma'
+  | 'scope'
+  | 'lissajous'
+  | 'radial'
+  | 'fire'
+  | 'ridges'
+  | 'spectrogram'
+  | 'milkdrop2'
+  | 'hyperspace'
+  | 'fractal';
+
 export interface Skin {
   id: string;
+  /** Default style for the big visualization window ("AUTO"). */
+  visualizer: VisModeId;
   name: string;
   /** Colours shown in the selector swatch (gradient, left to right). */
   swatch: string[];
@@ -81,6 +99,7 @@ function vars(p: Palette): Record<string, string> {
 export const SKINS: Skin[] = [
   {
     id: 'classic',
+    visualizer: 'milkdrop',
     name: 'Classic',
     swatch: ['#3a3a4c', '#00e000', '#e8c050'],
     vars: vars({
@@ -105,6 +124,7 @@ export const SKINS: Skin[] = [
   },
   {
     id: 'ocean',
+    visualizer: 'waves',
     name: 'Ocean',
     swatch: ['#1c3a5e', '#00d8ff', '#e8f4ff'],
     vars: vars({
@@ -129,6 +149,7 @@ export const SKINS: Skin[] = [
   },
   {
     id: 'sunset',
+    visualizer: 'plasma',
     name: 'Sunset',
     swatch: ['#5a2a6e', '#ff5a9a', '#ffb040'],
     vars: vars({
@@ -153,6 +174,7 @@ export const SKINS: Skin[] = [
   },
   {
     id: 'amber',
+    visualizer: 'spectrum',
     name: 'Amber CRT',
     swatch: ['#3a2a1a', '#ffb000', '#ffe8a0'],
     vars: vars({
@@ -177,6 +199,7 @@ export const SKINS: Skin[] = [
   },
   {
     id: 'arctic',
+    visualizer: 'tunnel',
     name: 'Arctic',
     swatch: ['#dce4ee', '#3a6ee8', '#10a088'],
     vars: vars({

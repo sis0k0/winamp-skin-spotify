@@ -11,12 +11,18 @@ const SPECTRUM_FRESH_MS = 300;
 
 let engineWin: Window | null = null;
 let lastBeat = 0;
-let spectrum: number[] | null = null;
-let spectrumAt = 0;
+type EngineFrame = Extract<FromEngine, { type: 'frame' }>;
+let frame: EngineFrame | null = null;
+let frameAt = 0;
+
+/** Latest real audio frame from the engine, or null if none is arriving. */
+export function getEngineFrame(): EngineFrame | null {
+  return frame && performance.now() - frameAt < SPECTRUM_FRESH_MS ? frame : null;
+}
 
 /** Real post-EQ spectrum from the engine (19 bars, 0..1), or null if none is arriving. */
 export function getSpectrum(): number[] | null {
-  return spectrum && performance.now() - spectrumAt < SPECTRUM_FRESH_MS ? spectrum : null;
+  return getEngineFrame()?.bars ?? null;
 }
 
 export const engineAvailable = engineSupported;
@@ -32,9 +38,9 @@ const bus = openBus<FromEngine, ToEngine>((m) => {
     case 'heartbeat':
       setEngine(m.state === 'live' ? 'live' : m.state === 'error' ? 'error' : 'waiting');
       break;
-    case 'spectrum':
-      spectrum = m.bars;
-      spectrumAt = performance.now();
+    case 'frame':
+      frame = m;
+      frameAt = performance.now();
       break;
   }
 });
@@ -86,7 +92,7 @@ export function initEqEngineLink() {
   // Engine window closed or crashed → fall back to SDK-volume preamp + visual bands.
   setInterval(() => {
     if (store.get().eqEngine !== 'off' && performance.now() - lastBeat > HEARTBEAT_TIMEOUT_MS) {
-      spectrum = null;
+      frame = null;
       setEngine('off');
     }
   }, 1000);
