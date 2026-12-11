@@ -2,6 +2,7 @@
 // API is deprecated, so this is a convincing fake: smoothed noise with a
 // pseudo-beat, animated only while music is actually playing.
 
+import { getSpectrum } from '../eqEngineLink';
 import { EQ_BANDS, persist, store } from '../state';
 import { barGradient, getSkin } from '../skins';
 
@@ -45,6 +46,7 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
 
   function stepBars() {
     const { eq } = store.get();
+    const real = getSpectrum();
     const beatPhase = (t * 2.1) % 1; // ~126 bpm
     const beat = Math.max(0, 1 - beatPhase * 4); // short decay after each beat
     for (let i = 0; i < BARS; i++) {
@@ -53,9 +55,15 @@ export function mountVisualizer(canvas: HTMLCanvasElement) {
         targets[i] = Math.random() ** 1.4 * bias;
       }
       const kick = i < 6 ? beat * (0.9 - i * 0.12) : beat * 0.15;
-      let goal = targets[i] * 0.85 + kick;
-      // The EQ bands can't touch Spotify's protected audio, but they do shape the bars.
-      if (eq.on) goal *= 1 + 0.033 * (eq.bands[Math.round((i / (BARS - 1)) * (EQ_BANDS - 1))] ?? 0);
+      let goal: number;
+      if (real) {
+        // EQ engine live: real post-EQ spectrum.
+        goal = real[i] ?? 0;
+      } else {
+        goal = targets[i] * 0.85 + kick;
+        // Without the engine the bands can't touch the audio, but they do shape the bars.
+        if (eq.on) goal *= 1 + 0.033 * (eq.bands[Math.round((i / (BARS - 1)) * (EQ_BANDS - 1))] ?? 0);
+      }
       goal = Math.max(0, Math.min(1, goal));
       // Fast attack, slower release.
       levels[i] += (goal - levels[i]) * (goal > levels[i] ? 0.55 : 0.22);

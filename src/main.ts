@@ -5,6 +5,7 @@ import { controls, initPlayer, reportError } from './spotify/player';
 import { getSkin, applySkin } from './skins';
 import { showMessage, store } from './state';
 import { mountMainWindow, togglePlaylist, toggleScale } from './ui/mainWindow';
+import { initEqEngineLink } from './eqEngineLink';
 import { mountEqualizer } from './ui/equalizer';
 import { focusSearch, mountPlaylist, reloadPlaylists } from './ui/playlist';
 
@@ -14,6 +15,7 @@ function mountUi() {
   mountMainWindow(stage);
   mountEqualizer(stage);
   mountPlaylist(stage);
+  initEqEngineLink();
   let applied = '';
   store.subscribe((s) => {
     stage.style.setProperty('--scale', String(s.scale));

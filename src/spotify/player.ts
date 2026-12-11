@@ -12,9 +12,10 @@ let activated = false;
 /**
  * What the SDK actually plays at: the volume slider scaled by the EQ preamp.
  * The SDK can't amplify past 1.0, so positive preamp only helps below max volume.
+ * When the EQ engine is live it applies the preamp itself (as real gain), so it's skipped here.
  */
-export function outputVolume(s: Pick<State, 'volume' | 'eq'>): number {
-  const gain = s.eq.on ? 10 ** (s.eq.preamp / 20) : 1;
+export function outputVolume(s: Pick<State, 'volume' | 'eq' | 'eqEngine'>): number {
+  const gain = s.eq.on && s.eqEngine !== 'live' ? 10 ** (s.eq.preamp / 20) : 1;
   return Math.max(0, Math.min(1, s.volume * gain));
 }
 
@@ -297,6 +298,11 @@ export const controls = {
     const volume = Math.max(0, Math.min(1, v));
     store.set({ volume });
     persist('wa.volume', volume);
+    pushVolume();
+  },
+
+  /** Re-send the effective volume to the SDK (e.g. when the EQ engine starts/stops). */
+  refreshVolume() {
     pushVolume();
   },
 

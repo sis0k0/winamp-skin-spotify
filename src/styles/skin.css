@@ -524,10 +524,27 @@ canvas.vis {
   top: 18px;
   width: 26px;
 }
-.eq-auto {
+.eq-engine {
   left: 42px;
   top: 18px;
-  width: 32px;
+  width: 40px;
+}
+.eq-engine[data-state='waiting'] .led {
+  animation: led-blink 0.8s steps(1) infinite;
+}
+.eq-engine[data-state='live'] {
+  color: var(--toggle-on);
+}
+.eq-engine[data-state='live'] .led {
+  background: var(--lcd-on);
+  box-shadow: 0 0 2px var(--lcd-on);
+}
+.eq-engine[data-state='error'] .led {
+  background: var(--lcd-warn);
+}
+@keyframes led-blink {
+  0% { background: var(--lcd-on); box-shadow: 0 0 2px var(--lcd-on); }
+  50% { background: var(--led-off); box-shadow: none; }
 }
 .eq-resp {
   left: 86px;
@@ -822,4 +839,61 @@ canvas.vis {
   font: 5px/1 var(--pixel-font);
   color: var(--lcd-on);
   white-space: nowrap;
+}
+
+/* ---------- EQ engine window (eq-engine.html) ---------- */
+
+body.engine-page {
+  padding: 8px;
+  justify-content: flex-start;
+}
+body.engine-page #engine {
+  zoom: 1.5;
+  user-select: none;
+  -webkit-font-smoothing: none;
+}
+.engine-window {
+  width: 200px;
+}
+.engine-body {
+  padding: 4px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.engine-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.engine-start {
+  width: 42px;
+  flex: none;
+}
+.engine-meter {
+  position: relative;
+  flex: 1;
+  height: 8px;
+}
+.engine-meter i {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  bottom: 1px;
+  width: 0;
+  background: linear-gradient(90deg, var(--lcd-on), var(--title-on) 75%, var(--lcd-warn));
+  transition: width 60ms linear;
+}
+.engine-status {
+  padding: 3px 4px;
+  font: 5px/1.2 var(--pixel-font);
+}
+.engine-status.error,
+.engine-status.warn {
+  color: var(--lcd-warn);
+}
+.engine-help {
+  margin: 0;
+  font: 7px/1.35 var(--ui-font);
+  color: var(--label);
 }

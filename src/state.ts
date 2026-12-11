@@ -88,6 +88,11 @@ export interface State {
 
   eq: EqState;
   eqOpen: boolean;
+  /**
+   * EQ engine window (real EQ via tab capture): 'off' = not open, 'waiting' = open but
+   * not capturing, 'live' = capturing and filtering, 'error' = open with a problem.
+   */
+  eqEngine: 'off' | 'waiting' | 'live' | 'error';
 }
 
 const saved = <T>(key: string, fallback: T): T => {
@@ -140,6 +145,7 @@ let state: State = {
   skin: getSkin(saved<string>('wa.skin', DEFAULT_SKIN)).id,
   eq: loadEq(),
   eqOpen: saved('wa.eqOpen', false),
+  eqEngine: 'off',
 };
 
 function loadEq(): EqState {

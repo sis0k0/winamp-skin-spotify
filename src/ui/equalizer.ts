@@ -1,10 +1,13 @@
 // Equalizer window.
 //
 // Spotify's Web Playback SDK plays DRM-protected audio inside its own cross-origin
-// iframe, so the page cannot route it through Web Audio filters. The PREAMP is
-// real (applied as a volume multiplier, see outputVolume in spotify/player.ts);
-// the 10 bands are visual only: they shape the response curve and the visualizer.
+// iframe, so this page cannot filter it directly. Two modes:
+// - ENGINE live: the EQ engine window (src/engine) captures this tab's audio and
+//   applies the preamp and all 10 bands for real.
+// - Otherwise: the preamp scales SDK volume (outputVolume in spotify/player.ts) and
+//   the bands only shape the response curve and the visualizer.
 
+import { engineAvailable, openEngine } from '../eqEngineLink';
 import { controls } from '../spotify/player';
 import { getSkin } from '../skins';
 import { EQ_BANDS, EQ_MAX_DB, store, type State } from '../state';
@@ -50,14 +53,14 @@ const html = /* html */ `
   </div>
   <div class="body">
     <button class="toggle eq-on" title="Equalizer on/off"><i class="led"></i>ON</button>
-    <button class="toggle eq-auto" disabled title="Auto presets need genre info, which Spotify doesn't provide"><i class="led"></i>AUTO</button>
+    <button class="toggle eq-engine" title="Real EQ: opens the EQ engine window"><i class="led"></i>ENGINE</button>
     <canvas class="eq-resp" width="${RESP_W}" height="${RESP_H}" title="Response curve"></canvas>
     <select class="toggle eq-presets" title="Load a preset">
       <option value="">PRESETS</option>
       ${Object.keys(PRESETS).map((name) => `<option value="${name}">${name}</option>`).join('')}
     </select>
 
-    <div class="eq-slider vslider preamp" title="Preamp: scales playback volume (can't exceed 100%). Double-click to reset."><div class="thumb"></div></div>
+    <div class="eq-slider vslider preamp"><div class="thumb"></div></div>
     <span class="eq-label preamp-label">PREAMP</span>
 
     <span class="eq-scale top">+12db</span>
@@ -66,8 +69,7 @@ const html = /* html */ `
 
     ${BAND_LABELS.map(
       (l, i) => `
-      <div class="eq-slider vslider band" data-band="${i}" style="left:${78 + i * 18}px"
-        title="${l}Hz (visual only: Spotify's protected audio can't be equalized in the browser). Double-click to reset.">
+      <div class="eq-slider vslider band" data-band="${i}" data-label="${l}" style="left:${78 + i * 18}px">
         <div class="thumb"></div>
       </div>
       <span class="eq-label" style="left:${78 + i * 18 - 2}px">${l}</span>`,
@@ -88,6 +90,12 @@ export function mountEqualizer(root: HTMLElement) {
 
   $('.tb-close').addEventListener('click', () => toggleEq(false));
   $('.eq-on').addEventListener('click', () => controls.setEq({ on: !store.get().eq.on }));
+  const engineBtn = $<HTMLButtonElement>('.eq-engine');
+  if (!engineAvailable()) {
+    engineBtn.disabled = true;
+    engineBtn.title = 'Real EQ needs Chrome or Edge on desktop';
+  }
+  engineBtn.addEventListener('click', () => openEngine());
   presets.addEventListener('change', () => {
     const curve = PRESETS[presets.value];
     if (curve) {
@@ -135,11 +143,38 @@ export function mountEqualizer(root: HTMLElement) {
     }),
   ];
 
+  let prevEngine: State['eqEngine'] | null = null;
+  function renderEngine(s: State) {
+    const live = s.eqEngine === 'live';
+    engineBtn.dataset.state = s.eqEngine;
+    win.classList.toggle('engine-live', live);
+    if (engineAvailable()) {
+      engineBtn.title = {
+        off: 'Real EQ: opens the EQ engine window',
+        waiting: 'EQ engine open – click START there and share this tab with audio',
+        live: 'EQ engine live: bands and preamp are applied to the audio',
+        error: 'EQ engine has a problem – see its window',
+      }[s.eqEngine];
+    }
+    $('.preamp').title = live
+      ? 'Preamp: real gain (limited to avoid clipping). Double-click to reset.'
+      : "Preamp: scales playback volume (can't exceed 100%). Double-click to reset.";
+    for (const el of win.querySelectorAll<HTMLElement>('.band')) {
+      el.title = live
+        ? `${el.dataset.label}Hz. Double-click to reset.`
+        : `${el.dataset.label}Hz – visual only until the EQ ENGINE is live. Double-click to reset.`;
+    }
+  }
+
   let drawn = '';
   store.subscribe((s) => {
     win.hidden = !s.eqOpen;
     win.classList.toggle('eq-off', !s.eq.on);
     $('.eq-on').classList.toggle('on', s.eq.on);
+    if (s.eqEngine !== prevEngine) {
+      prevEngine = s.eqEngine;
+      renderEngine(s);
+    }
     for (const sl of sliders) sl.render();
     const key = `${s.skin}|${s.eq.on}|${s.eq.bands.join(',')}`;
     if (key !== drawn) {
