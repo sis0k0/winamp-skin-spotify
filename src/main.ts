@@ -1,5 +1,5 @@
 import './styles/skin.css';
-import { handleCallback, hasClientId, isLoggedIn, onAuthLost, scheduleRefresh } from './auth';
+import { getClientId, handleCallback, hasClientId, isLoggedIn, isValidClientId, joinInvitedApp, onAuthLost, scheduleRefresh } from './auth';
 import { getMe } from './spotify/api';
 import { mountSetup, toggleSetup } from './ui/setup';
 import { onRateLimit } from './spotify/api';
@@ -15,10 +15,24 @@ import { activeWsz, onWszChange } from './wsz/active';
 import { openMarketplace } from './market/open';
 import { isWszSkin } from './skins';
 import { mountUnderBar } from './ui/underBar';
+import { mountInvite } from './ui/invite';
 
 /** Classic-skin code (unzip, IndexedDB, marketplace) loads only when needed. */
 const library = () => import('./wsz/library');
 
+
+/** Phones/tablets can't play Spotify in the browser (the Web Playback SDK is desktop-only). */
+const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+
+/**
+ * The pixel scale actually used: the chosen 1×/2×, shrunk to fit narrow screens so the
+ * 275px-wide windows never overflow (e.g. ~1.36× on a 390px phone).
+ */
+function fitScale(chosen: number) {
+  const width = Math.min(window.innerWidth, screen.width || Infinity);
+  const gutter = width < 600 ? 16 : 32;
+  return Math.max(0.8, Math.min(chosen, (width - gutter) / 275));
+}
 
 function mountUi() {
   const stage = document.getElementById('stage')!;
@@ -28,12 +42,13 @@ function mountUi() {
   mountEqualizer(stage);
   mountPlaylist(stage);
   mountUnderBar(stage);
+  mountInvite(stage);
   mountVisWindow();
   initEqEngineLink();
   let applied = '';
   store.subscribe((s) => {
     // On the root so the visualization window (outside #stage) scales too.
-    document.documentElement.style.setProperty('--scale', String(s.scale));
+    document.documentElement.style.setProperty('--scale', String(fitScale(s.scale)));
     if (s.skin !== applied) {
       applied = s.skin;
       if (isWszSkin(s.skin) || activeWsz()) library().then((m) => m.showSkin(s.skin));
@@ -42,6 +57,8 @@ function mountUi() {
   });
   // Re-render everything once a classic skin's bitmaps/palette are ready.
   onWszChange(() => store.set({}));
+  // Re-fit the scale when the screen size or orientation changes.
+  window.addEventListener('resize', () => store.set({}));
 
   // Drop a .wsz/.zip skin anywhere to install it.
   window.addEventListener('dragover', (e) => {
@@ -102,9 +119,30 @@ function bindKeys() {
   });
 }
 
+/** Opened an invite link (?join=<clientId>)? Offer to switch to the friend's Spotify app. */
+function acceptInvite() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get('join');
+  if (id === null) return;
+  params.delete('join');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  if (!isValidClientId(id)) return showMessage('That invite link looks broken - ask for a new one', 'info', { ms: 6000 });
+  if (getClientId() === id.toLowerCase()) return showMessage('You already use the Spotify app from this invite', 'info');
+  const ok = confirm(
+    'You were invited to play through a friend\'s Spotify app.\n\n' +
+      'You log in with your own Spotify Premium account; your friend can\'t see your password or what you play. ' +
+      'They need to have added your Spotify email to their app.\n\nUse this invite?',
+  );
+  if (!ok) return;
+  joinInvitedApp(id);
+  showMessage('Invite accepted - press play or click here to log in', 'error', { action: 'login' });
+}
+
 async function boot() {
   mountUi();
   bindKeys();
+  acceptInvite();
+  if (isMobile) document.documentElement.classList.add('mobile');
 
   if (!hasClientId()) {
     showMessage('Click here to set up Spotify', 'error', { action: 'setup' });

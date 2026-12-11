@@ -3,6 +3,8 @@
 /** The site owner's app, baked in at build time (may be empty). */
 const DEFAULT_CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() ?? '';
 const KEY_CLIENT_ID = 'wa.clientId';
+/** Set when the Client ID came from a friend's invite link rather than the visitor's own app. */
+const KEY_INVITED = 'wa.clientIdInvited';
 /** Where the app is served from: '/' locally, '/<repo>/' on GitHub Pages. Always ends in '/'. */
 const BASE = import.meta.env.BASE_URL;
 
@@ -64,8 +66,8 @@ export function getClientId(): string {
   return hasDefaultClientId() ? DEFAULT_CLIENT_ID : '';
 }
 
-export function clientIdSource(): 'user' | 'default' | 'none' {
-  if (isValidClientId(userClientId())) return 'user';
+export function clientIdSource(): 'user' | 'invited' | 'default' | 'none' {
+  if (isValidClientId(userClientId())) return localStorage.getItem(KEY_INVITED) ? 'invited' : 'user';
   return hasDefaultClientId() ? 'default' : 'none';
 }
 
@@ -76,11 +78,21 @@ export function setClientId(id: string | null) {
   const before = getClientId();
   if (next) localStorage.setItem(KEY_CLIENT_ID, next.toLowerCase());
   else localStorage.removeItem(KEY_CLIENT_ID);
+  localStorage.removeItem(KEY_INVITED);
   // Tokens belong to the app that issued them.
   if (getClientId() !== before) localStorage.removeItem(KEY_TOKENS);
 }
 
 export const hasClientId = () => getClientId().length > 0;
+
+/** Use a friend's Spotify app from an invite link (they must allowlist the visitor's email). */
+export function joinInvitedApp(id: string) {
+  setClientId(id);
+  localStorage.setItem(KEY_INVITED, '1');
+}
+
+/** The invite link for the current app: opening it offers to switch to this app. */
+export const inviteLink = (id = getClientId()) => `${location.origin}${BASE}?join=${id}`;
 
 function randomString(length: number): string {
   // 64-char alphabet → no modulo bias. All chars are valid PKCE verifier chars.

@@ -1422,3 +1422,207 @@ html.wsz .eq-window .toggle:not(:disabled):active {
     transform: scale(1.12);
   }
 }
+
+/* ---------- Invite friends window ---------- */
+
+.invite-window {
+  margin-top: 6px;
+}
+.invite-window[hidden] {
+  display: none;
+}
+.invite-body {
+  padding: 4px 8px 8px;
+  font: 7px/1.45 var(--ui-font);
+  color: var(--label);
+  user-select: text;
+}
+.invite-body p {
+  margin: 5px 0;
+}
+.invite-body b {
+  color: var(--title-text);
+  font-weight: normal;
+}
+.invite-status {
+  padding: 3px 4px;
+  font: 5px/1.2 var(--pixel-font);
+}
+.invite-steps {
+  margin: 0;
+  padding-left: 11px;
+}
+.invite-steps li {
+  margin: 3px 0;
+}
+.invite-body .toggle {
+  height: 11px;
+  padding: 0 4px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.invite-dash {
+  display: inline-flex;
+  margin-top: 2px;
+}
+.invite-link,
+.invite-add {
+  display: flex;
+  gap: 3px;
+  margin-top: 2px;
+}
+.invite-link code {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 3px;
+  font: 6px/1.2 ui-monospace, Menlo, monospace;
+  color: var(--lcd-on);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.invite-friends {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--chrome-lo);
+}
+.invite-email {
+  flex: 1;
+  min-width: 0;
+  height: 11px;
+  padding: 0 3px;
+  font: 7px/1 var(--ui-font);
+  color: var(--pl-text);
+  background: var(--lcd-bg);
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: inset 1px 1px 0 var(--chrome-dark), 1px 1px 0 var(--chrome-hi);
+}
+.invite-email.bad {
+  box-shadow: 0 0 0 1px var(--lcd-warn);
+}
+.invite-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.invite-list li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 2px 0;
+}
+.invite-list li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--title-text);
+}
+.invite-note {
+  font-size: 6px;
+  opacity: 0.8;
+}
+.invite-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- Small screens / touch ---------- */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* Never let the big visualizer push the page wider than the screen. */
+.vis-screen {
+  max-width: calc((100vw - 32px) / var(--scale));
+}
+/* Keyboard hints are noise on touch screens. */
+@media (hover: none) {
+  .under-bar kbd {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  body {
+    padding: 10px 8px calc(16px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+  .vis-screen {
+    max-width: calc((100vw - 28px) / var(--scale));
+  }
+
+  .market-overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+  .market {
+    width: 100vw;
+    height: 100dvh;
+  }
+  .market-head {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  .market-title {
+    flex: 1;
+    font-size: 12px;
+  }
+  .market-close {
+    order: 1;
+  }
+  .market-tabs {
+    order: 2;
+    width: 100%;
+    overflow-x: auto;
+  }
+  .market-tabs button {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .market-search,
+  .market-shuffle {
+    order: 3;
+    width: 100%;
+    font-size: 16px; /* 16px stops iOS zooming in on focus */
+  }
+  .market-grid {
+    padding: 10px;
+    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .market-card {
+    padding: 6px;
+  }
+  .market button {
+    padding: 6px 6px;
+    font-size: 10px;
+  }
+  .market-actions {
+    gap: 4px;
+  }
+  .market-foot {
+    font-size: 11px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .market-tip {
+    display: none;
+  }
+}
+
+.mobile-note {
+  display: none;
+  margin: 5px 2px 0;
+  font: 6px/1.4 var(--ui-font);
+  color: var(--label);
+  text-align: center;
+}
+html.mobile .mobile-note {
+  display: block;
+}

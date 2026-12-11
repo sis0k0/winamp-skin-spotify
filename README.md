@@ -22,8 +22,9 @@ their own free Spotify app. The player walks you through it; click **O** in the 
 3. Tick **Web API** and **Web Playback SDK**, then save.
 4. In the app's **Settings**, copy the **Client ID** and paste it into the setup window. Then log in.
 
-To let friends use *your* app, add their Spotify account email under the app's **Settings → User Management**.
-That's up to 5 people, including you.
+To let friends use *your* app, click **INVITE FRIENDS** under the player. Spotify allows 5 people per app (you + 4)
+and only you can add them: put their Spotify account email under your app's **Settings → User Management**, then send
+them the invite link from that window. Opening the link switches their player to your app, and they just press play.
 
 **Tips:**
 - **EQ engine:** click **ENGINE** in the equalizer and follow the prompt (share the player tab with audio). The

@@ -98,6 +98,8 @@ export interface State {
   bigVis: BigVisState;
   /** SPOTIFY SETUP window (choose your own Spotify app / Client ID). */
   setupOpen: boolean;
+  /** INVITE FRIENDS window. */
+  inviteOpen: boolean;
 }
 
 export interface BigVisState {
@@ -163,6 +165,7 @@ let state: State = {
   eqOpen: saved('wa.eqOpen', false),
   eqEngine: 'off',
   setupOpen: false,
+  inviteOpen: false,
   bigVis: { open: false, mode: 'auto', w: 400, h: 300, locked: false, ...saved<Partial<BigVisState>>('wa.bigVis', {}) },
 };
 
