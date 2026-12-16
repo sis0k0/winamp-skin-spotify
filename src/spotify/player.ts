@@ -1,6 +1,7 @@
 import { AuthError, getAccessToken, hasClientId, isLoggedIn, login } from '../auth';
-import { clearMessage, persist, showMessage, store, type EqState, type Repeat, type State } from '../state';
-import { ApiError, getPlaylistTracks, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
+import { clearMessage, LIKED_ID, persist, showMessage, store, type EqState, type PlaylistTrack, type Repeat, type State } from '../state';
+import { cachedTracks, findPlaylistFor, loadTracks, warmIndex } from './playlistIndex';
+import { ApiError, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const PLAYER_NAME = 'Winamp';
@@ -204,15 +205,21 @@ function needReady(): Spotify.Player | null {
 
 type PlayBody = Parameters<typeof startPlayback>[1];
 
-/** Start playback on our device; if Spotify lost the device, re-register it and retry once. */
-async function startWithRetry(body: PlayBody) {
+/**
+ * Start playback on our device; if Spotify lost the device, re-register it and retry once.
+ * If Spotify rejects the request itself (400) and a `fallback` is given, play that instead.
+ */
+async function startWithRetry(body: PlayBody, fallback?: PlayBody) {
   const { deviceId } = store.get();
   if (!deviceId) return;
   store.set({ stopped: false });
   try {
     await startPlayback(deviceId, body);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) {
+    const rejected = err instanceof ApiError && (err.status === 400 || (err.status === 404 && /context/i.test(err.message)));
+    if (fallback && rejected) {
+      await startWithRetry(fallback);
+    } else if (err instanceof ApiError && err.status === 404) {
       await guard(async () => {
         await transferPlayback(deviceId, false);
         await startPlayback(deviceId, body);
@@ -339,7 +346,45 @@ export const controls = {
     const st = store.get();
     const pl = st.playlists.find((x) => x.id === st.selectedPlaylistId);
     if (!pl) return;
+    if (pl.id === LIKED_ID) {
+      // Liked Songs as a context; if Spotify won't take it, queue the next 100 playable tracks.
+      const uris = st.tracks.slice(index).filter((t) => t.playable).slice(0, 100).map((t) => t.uri);
+      await startWithRetry({ context_uri: pl.uri, offset: { position: index } }, uris.length ? { uris } : undefined);
+      return;
+    }
     await startWithRetry({ context_uri: pl.uri, offset: { position: index } });
+  },
+
+  /**
+   * Play a song picked from search inside one of the user's playlists that contains it, so
+   * next/prev continue through that playlist. Falls back to playing the results list.
+   */
+  async playSearchResult(track: PlaylistTrack, results: PlaylistTrack[]) {
+    if (!needReady() || !track.playable) return;
+    showMessage('Finding playlist...', 'info', { ms: 20_000 });
+    let id: string | null = null;
+    try {
+      id = await findPlaylistFor(track.uri);
+    } catch (err) {
+      console.warn('Playlist lookup failed', err);
+    }
+    if (id) {
+      await controls.selectPlaylist(id);
+      const st = store.get();
+      const index = st.selectedPlaylistId === id ? st.tracks.findIndex((t) => t.uri === track.uri) : -1;
+      if (index >= 0) {
+        const name = st.playlists.find((p) => p.id === id)?.name ?? '';
+        showMessage(`Playing from ${name}`, 'info', { ms: 2500 });
+        await controls.playFromPlaylist(index);
+        return;
+      }
+    }
+    showMessage('Not in your playlists', 'info', { ms: 2000 });
+    const playable = results.filter((t) => t.playable);
+    await controls.playUris(
+      playable.map((t) => t.uri),
+      Math.max(0, playable.findIndex((t) => t.uri === track.uri)),
+    );
   },
 
   /** Play a list of tracks (e.g. search results) starting at `index`; next/prev walk the list. */
@@ -352,6 +397,8 @@ export const controls = {
     const q = query.trim();
     if (!q) return;
     store.set({ searchView: 'results', searchResultsQuery: q, searchResults: [], searchLoading: true, searchHasMore: false });
+    // Index the user's playlists in the background so picking a result can jump to its playlist.
+    warmIndex();
     await loadSearchPage(q, 0);
   },
 
@@ -371,16 +418,26 @@ export const controls = {
     store.set({ selectedPlaylistId: id, tracks: [], tracksLoading: !!id });
     persist('wa.playlist', id);
     if (!id) return;
+    const pl = store.get().playlists.find((p) => p.id === id);
+    if (!pl) {
+      store.set({ tracksLoading: false });
+      return;
+    }
+    const cached = cachedTracks(pl);
+    if (cached) {
+      store.set({ tracks: cached, tracksLoading: false });
+      return;
+    }
     try {
-      const tracks = await getPlaylistTracks(id);
-      if (store.get().selectedPlaylistId === id) store.set({ tracks, tracksLoading: false });
+      const tracks = await loadTracks(pl);
+      if (store.get().selectedPlaylistId !== id) return;
+      store.set({ tracks: tracks ?? [], tracksLoading: false });
+      if (tracks) return;
+      if (id === LIKED_ID) showMessage('Log in again to see Liked Songs', 'info', { action: 'login', ms: 8000 });
+      else showMessage("Can't read this playlist (only your own playlists are available)", 'info', { ms: 6000 });
     } catch (err) {
       store.set({ tracksLoading: false });
-      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
-        showMessage("Can't read this playlist (only your own playlists are available)", 'info', { ms: 6000 });
-      } else {
-        reportError(err);
-      }
+      reportError(err);
     }
   },
 

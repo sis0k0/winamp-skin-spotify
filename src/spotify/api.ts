@@ -111,6 +111,7 @@ export async function getMyPlaylists(): Promise<PlaylistSummary[]> {
       name: p.name || '(untitled)',
       // Newer API responses use `items`, older ones `tracks`.
       total: p.items?.total ?? p.tracks?.total ?? 0,
+      snapshotId: p.snapshot_id,
     }));
 }
 
@@ -122,6 +123,26 @@ export async function getPlaylistTracks(id: string): Promise<PlaylistTrack[]> {
   );
   // Newer responses put the track under `item` (`track` may be a boolean flag).
   return entries.map((e) => toTrack(e?.item ?? (typeof e?.track === 'object' ? e.track : null), !!e?.is_local));
+}
+
+/** The user's Liked Songs (newest first), capped like playlists. */
+export async function getLikedTracks(): Promise<PlaylistTrack[]> {
+  const entries = await paginate<any>('/me/tracks', { limit: 50 }, 5000);
+  return entries.map((e) => toTrack(e?.track ?? null));
+}
+
+/** How many Liked Songs the user has. */
+export async function getLikedCount(): Promise<number> {
+  const json = await api<{ total?: number }>('/me/tracks', { query: { limit: 1 } });
+  return json?.total ?? 0;
+}
+
+/** Whether a track (by URI) is in Liked Songs. */
+export async function isLiked(uri: string): Promise<boolean> {
+  const id = uri.split(':').pop();
+  if (!uri.startsWith('spotify:track:') || !id) return false;
+  const json = await api<boolean[]>('/me/tracks/contains', { query: { ids: id } });
+  return !!json?.[0];
 }
 
 /** Map a Spotify track/episode object to our list row shape. */

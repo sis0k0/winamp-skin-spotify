@@ -16,7 +16,12 @@ export interface PlaylistSummary {
   uri: string;
   name: string;
   total: number;
+  /** Changes whenever the playlist changes; used to reuse cached tracks. */
+  snapshotId?: string;
 }
+
+/** Pseudo-playlist id for the user's Liked Songs. */
+export const LIKED_ID = 'liked';
 
 export interface PlaylistTrack {
   uri: string;
