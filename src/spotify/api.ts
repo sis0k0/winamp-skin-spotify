@@ -175,7 +175,7 @@ export const getMe = () => api<{ id: string; display_name?: string; product?: st
 export const transferPlayback = (deviceId: string, play = false) =>
   api('/me/player', { method: 'PUT', body: { device_ids: [deviceId], play } });
 
-export const startPlayback = (deviceId: string, body: { context_uri?: string; uris?: string[]; offset?: { position: number } }) =>
+export const startPlayback = (deviceId: string, body: { context_uri?: string; uris?: string[]; offset?: { position: number }; position_ms?: number }) =>
   api('/me/player/play', { method: 'PUT', query: { device_id: deviceId }, body });
 
 export const setShuffle = (on: boolean, deviceId: string) =>

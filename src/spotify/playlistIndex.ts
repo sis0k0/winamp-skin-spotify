@@ -2,19 +2,89 @@ import { LIKED_ID, store, type PlaylistSummary, type PlaylistTrack } from '../st
 import { ApiError, getLikedTracks, getPlaylistTracks, isLiked } from './api';
 
 /**
- * In-memory cache of playlist tracks, used to find which of the user's playlists contains a
- * song picked from search. Entries are reused while the playlist's `snapshot_id` is unchanged
- * (Liked Songs has none; its entry lives until RELOAD calls `forgetLiked()`).
+ * Cache of playlist tracks, used to find which of the user's playlists contains a song picked
+ * from search. Entries are reused while the playlist's `snapshot_id` is unchanged and are kept
+ * in IndexedDB, so after the first visit only changed playlists are fetched again. Liked Songs
+ * has no snapshot id: it is cached in memory only, until RELOAD calls `forgetLiked()`.
  */
 interface Entry {
+  id: string;
   snapshotId?: string;
   tracks: PlaylistTrack[];
 }
+
+/** Playlists fetched at the same time (keeps lookups quick without hammering the API). */
+const CONCURRENCY = 4;
+const DB_NAME = 'wa-playlists';
+const STORE = 'tracks';
 
 const cache = new Map<string, Entry>();
 /** Playlists we may not read (Dev Mode only allows the user's own). */
 const denied = new Set<string>();
 const inflight = new Map<string, Promise<PlaylistTrack[] | null>>();
+
+// ---- IndexedDB persistence (best effort: failures just mean no persistence) ----
+
+let dbPromise: Promise<IDBDatabase | null> | null = null;
+function db(): Promise<IDBDatabase | null> {
+  dbPromise ??= new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return dbPromise;
+}
+
+let restored: Promise<void> | null = null;
+/** Load persisted entries into memory once. */
+function restore(): Promise<void> {
+  restored ??= db().then(
+    (d) =>
+      new Promise<void>((resolve) => {
+        if (!d) return resolve();
+        const req = d.transaction(STORE).objectStore(STORE).getAll();
+        req.onsuccess = () => {
+          for (const e of req.result as Entry[]) if (!cache.has(e.id)) cache.set(e.id, e);
+          resolve();
+        };
+        req.onerror = () => resolve();
+      }),
+  );
+  return restored;
+}
+
+function save(e: Entry) {
+  if (e.id === LIKED_ID || !e.snapshotId) return;
+  db().then((d) => {
+    try {
+      d?.transaction(STORE, 'readwrite').objectStore(STORE).put(e);
+    } catch {
+      /* quota or closed: ignore */
+    }
+  });
+}
+
+/** Drop persisted playlists that no longer exist. */
+function prune(keep: Set<string>) {
+  for (const id of cache.keys()) if (id !== LIKED_ID && !keep.has(id)) cache.delete(id);
+  db().then((d) => {
+    if (!d) return;
+    const req = d.transaction(STORE, 'readwrite').objectStore(STORE).getAllKeys();
+    req.onsuccess = () => {
+      const stale = (req.result as string[]).filter((id) => !keep.has(id));
+      if (!stale.length) return;
+      const os = d.transaction(STORE, 'readwrite').objectStore(STORE);
+      for (const id of stale) os.delete(id);
+    };
+  });
+}
+
+// ---- Lookup ----
 
 const fresh = (p: PlaylistSummary, e: Entry | undefined) =>
   !!e && (p.id === LIKED_ID || (!!p.snapshotId && e.snapshotId === p.snapshotId));
@@ -30,16 +100,19 @@ export function forgetLiked() {
 }
 
 /** Tracks of a playlist (cached), or null if Spotify won't let us read it. */
-export function loadTracks(p: PlaylistSummary): Promise<PlaylistTrack[] | null> {
+export async function loadTracks(p: PlaylistSummary): Promise<PlaylistTrack[] | null> {
+  await restore();
   const hit = cachedTracks(p);
-  if (hit) return Promise.resolve(hit);
-  if (denied.has(p.id)) return Promise.resolve(null);
+  if (hit) return hit;
+  if (denied.has(p.id)) return null;
   const pending = inflight.get(p.id);
   if (pending) return pending;
 
   const job = (p.id === LIKED_ID ? getLikedTracks() : getPlaylistTracks(p.id))
     .then((tracks) => {
-      cache.set(p.id, { snapshotId: p.snapshotId, tracks });
+      const e = { id: p.id, snapshotId: p.snapshotId, tracks };
+      cache.set(p.id, e);
+      save(e);
       return tracks;
     })
     .catch((err) => {
@@ -61,14 +134,19 @@ const contains = (tracks: PlaylistTrack[] | null, uri: string) => !!tracks?.some
  * Songs, then the rest in picker order. Returns its id, or null.
  */
 export async function findPlaylistFor(uri: string): Promise<string | null> {
+  await restore();
   const s = store.get();
   if (s.selectedPlaylistId && contains(s.tracks, uri)) return s.selectedPlaylistId;
+
+  const others = s.playlists.filter((p) => p.id !== LIKED_ID && p.id !== s.selectedPlaylistId);
+  // Already-cached playlists answer instantly; only check Liked Songs (one request) if they miss.
+  const cachedHit = others.find((p) => contains(cachedTracks(p), uri));
 
   const liked = s.playlists.find((p) => p.id === LIKED_ID);
   if (liked) {
     const cached = cachedTracks(liked);
     let inLiked = contains(cached, uri);
-    if (!cached) {
+    if (!cached && !cachedHit) {
       try {
         inLiked = await isLiked(uri);
       } catch {
@@ -78,23 +156,37 @@ export async function findPlaylistFor(uri: string): Promise<string | null> {
     }
     if (inLiked) return LIKED_ID;
   }
+  if (cachedHit) return cachedHit.id;
 
-  for (const p of s.playlists) {
-    if (p.id === LIKED_ID || p.id === s.selectedPlaylistId) continue;
-    if (contains(await loadTracks(p), uri)) return p.id;
+  // Fetch the rest a few at a time; the first match in picker order wins.
+  const todo = others.filter((p) => !cachedTracks(p) && !denied.has(p.id));
+  for (let i = 0; i < todo.length; i += CONCURRENCY) {
+    const batch = todo.slice(i, i + CONCURRENCY);
+    const lists = await Promise.all(batch.map((p) => loadTracks(p)));
+    const hit = batch.find((_, j) => contains(lists[j], uri));
+    if (hit) return hit.id;
   }
   return null;
 }
 
 let warming: Promise<void> | null = null;
 
-/** Load uncached playlists one at a time in the background so lookups are instant later. */
+/**
+ * Bring the cache up to date in the background (called after playlists load), so lookups are
+ * usually instant. Only new or changed playlists are fetched.
+ */
 export function warmIndex() {
   warming ??= (async () => {
     try {
-      for (const p of store.get().playlists) {
-        if (p.id !== LIKED_ID) await loadTracks(p);
-      }
+      await restore();
+      const playlists = store.get().playlists.filter((p) => p.id !== LIKED_ID);
+      prune(new Set(playlists.map((p) => p.id)));
+      const todo = playlists.filter((p) => !cachedTracks(p) && !denied.has(p.id));
+      let next = 0;
+      const worker = async () => {
+        while (next < todo.length) await loadTracks(todo[next++]);
+      };
+      await Promise.all(Array.from({ length: Math.min(2, todo.length) }, worker));
     } catch {
       // Rate limited or offline: stop warming; lookups load what they need on demand.
     } finally {
