@@ -1,6 +1,6 @@
 import { AuthError, getAccessToken, hasClientId, isLoggedIn, login } from '../auth';
 import { clearMessage, LIKED_ID, persist, showMessage, store, type EqState, type PlaylistTrack, type Repeat, type State } from '../state';
-import { cachedTracks, findPlaylistFor, loadTracks, warmIndex } from './playlistIndex';
+import { cachedTracks, findPlaylistFor, loadTracks } from './playlistIndex';
 import { ApiError, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
@@ -9,6 +9,8 @@ const REPEAT_MODES: Repeat[] = ['off', 'context', 'track'];
 
 let player: Spotify.Player | null = null;
 let activated = false;
+/** Bumped on every search pick so a slow playlist lookup can't act on an older pick. */
+let searchPick = 0;
 
 /**
  * What the SDK plays at: just the volume slider. The EQ (preamp included) only applies
@@ -356,36 +358,56 @@ export const controls = {
   },
 
   /**
-   * Play a song picked from search inside one of the user's playlists that contains it, so
-   * next/prev continue through that playlist. Falls back to playing the results list.
+   * Play a song picked from search right away, then look for one of the user's playlists that
+   * contains it in the background. If found (and the song is still playing), switch the
+   * playlist window to it and continue the song inside that playlist from the same position,
+   * so next/prev walk the playlist.
    */
   async playSearchResult(track: PlaylistTrack, results: PlaylistTrack[]) {
     if (!needReady() || !track.playable) return;
-    showMessage('Finding playlist...', 'info', { ms: 20_000 });
+    const pick = ++searchPick;
+    const playable = results.filter((t) => t.playable);
+    const started = Date.now();
+    await controls.playUris(
+      playable.map((t) => t.uri),
+      Math.max(0, playable.findIndex((t) => t.uri === track.uri)),
+    );
+
     let id: string | null = null;
     try {
       id = await findPlaylistFor(track.uri);
     } catch (err) {
       console.warn('Playlist lookup failed', err);
     }
-    if (id) {
-      await controls.selectPlaylist(id);
-      const st = store.get();
-      const index = st.selectedPlaylistId === id ? st.tracks.findIndex((t) => t.uri === track.uri) : -1;
-      if (index >= 0) {
-        const name = st.playlists.find((p) => p.id === id)?.name ?? '';
-        showMessage(`Playing from ${name}`, 'info', { ms: 2500 });
-        await controls.playFromPlaylist(index);
-        return;
-      }
+    if (pick !== searchPick) return; // another song was picked meanwhile
+    if (!id) {
+      showMessage('Not in your playlists', 'info', { ms: 2000 });
+      return;
     }
-    showMessage('Not in your playlists', 'info', { ms: 2000 });
-    const playable = results.filter((t) => t.playable);
-    await controls.playUris(
-      playable.map((t) => t.uri),
-      Math.max(0, playable.findIndex((t) => t.uri === track.uri)),
-    );
+
+    const playing = () => {
+      const t = store.get().track;
+      return !t || t.uri === track.uri || t.linkedUri === track.uri;
+    };
+    if (!playing()) return; // the song already ended or the user skipped
+    await controls.selectPlaylist(id);
+    const st = store.get();
+    const index = st.selectedPlaylistId === id ? st.tracks.findIndex((t) => t.uri === track.uri) : -1;
+    const pl = st.playlists.find((p) => p.id === id);
+    if (index < 0 || !pl || pick !== searchPick || !playing()) return;
+    showMessage(`Playing from ${pl.name}`, 'info', { ms: 2500 });
+    if (st.paused) return; // paused meanwhile: just show the playlist
+    // Same song, same spot, but now inside the playlist (state may lag right after starting).
+    const position = st.track ? st.positionMs : Date.now() - started;
+    const body = { context_uri: pl.uri, offset: { position: index }, position_ms: Math.round(position) };
+    if (pl.id === LIKED_ID) {
+      const uris = st.tracks.slice(index).filter((t) => t.playable).slice(0, 100).map((t) => t.uri);
+      await startWithRetry(body, uris.length ? { uris, position_ms: body.position_ms } : undefined);
+    } else {
+      await startWithRetry(body);
+    }
   },
+
 
   /** Play a list of tracks (e.g. search results) starting at `index`; next/prev walk the list. */
   async playUris(uris: string[], index: number) {
@@ -397,8 +419,6 @@ export const controls = {
     const q = query.trim();
     if (!q) return;
     store.set({ searchView: 'results', searchResultsQuery: q, searchResults: [], searchLoading: true, searchHasMore: false });
-    // Index the user's playlists in the background so picking a result can jump to its playlist.
-    warmIndex();
     await loadSearchPage(q, 0);
   },
 
