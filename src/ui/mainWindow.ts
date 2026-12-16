@@ -296,6 +296,7 @@ export function mountMainWindow(root: HTMLElement) {
 
     seek.render();
     volume.render();
+    balanceSlider.render();
   });
 
   win.querySelectorAll<HTMLElement>('.skin-swatch').forEach((b) =>

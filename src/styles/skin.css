@@ -346,7 +346,7 @@ canvas.vis {
 .volume::before {
   /* the groove ramps up and changes colour with the level, like the original */
   background:
-    linear-gradient(to top right, transparent 49%, var(--chrome) 51%),
+    linear-gradient(to top left, transparent 49%, var(--chrome) 51%),
     hsl(var(--vol-hue, 60) 85% 38%);
 }
 .balance {
