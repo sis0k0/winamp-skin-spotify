@@ -1,6 +1,8 @@
-import { getMyPlaylists } from '../spotify/api';
+import { hasScope } from '../auth';
+import { ApiError, getLikedCount, getMe, getMyPlaylists } from '../spotify/api';
 import { controls, reportError } from '../spotify/player';
-import { formatTime, store, type PlaylistTrack, type State } from '../state';
+import { forgetLiked } from '../spotify/playlistIndex';
+import { formatTime, LIKED_ID, showMessage, store, type PlaylistSummary, type PlaylistTrack, type State } from '../state';
 import { togglePlaylist } from './mainWindow';
 
 const ROW_H = 13;
@@ -114,12 +116,8 @@ export function mountPlaylist(root: HTMLElement) {
     if (!row?.track.playable) return;
     const s = store.get();
     if (s.searchView === 'results') {
-      // Queue only playable results so the offset lines up with what Spotify receives.
-      const playable = s.searchResults.filter((t) => t.playable);
-      controls.playUris(
-        playable.map((t) => t.uri),
-        playable.indexOf(row.track),
-      );
+      // Jumps to one of the user's playlists containing the song, else plays the results.
+      controls.playSearchResult(row.track, s.searchResults);
     } else {
       controls.playFromPlaylist(row.index);
     }
@@ -202,7 +200,7 @@ export function mountPlaylist(root: HTMLElement) {
     list.innerHTML = html.join('');
   }
 
-  function renderCurrent(s: State) {
+  function renderCurrent(s: State, reveal: boolean) {
     list.querySelector('.pl-row.current')?.classList.remove('current');
     const t = s.track;
     if (!t) return;
@@ -210,6 +208,11 @@ export function mountPlaylist(root: HTMLElement) {
       (r) => r.dataset.uri === t.uri || (!!t.linkedUri && r.dataset.uri === t.linkedUri),
     );
     row?.classList.add('current');
+    if (row && reveal) {
+      // Show (and select) the playing song, e.g. after jumping here from a search pick.
+      selectRow(Number(row.dataset.pos));
+      row.scrollIntoView({ block: 'center' });
+    }
   }
 
   function renderChrome(s: State) {
@@ -245,14 +248,39 @@ export function mountPlaylist(root: HTMLElement) {
       s.searchLoading !== prev.searchLoading ||
       s.searchHasMore !== prev.searchHasMore;
     if (rowsChanged) renderRows(s);
-    if (rowsChanged || s.track?.uri !== prev.track?.uri) renderCurrent(s);
+    const trackChanged = s.track?.uri !== prev.track?.uri;
+    if (rowsChanged || trackChanged) renderCurrent(s, trackChanged || s.tracks !== prev.tracks);
     renderChrome(s);
   });
 }
 
+let userId: string | null = null;
+
+/** Liked Songs as a pseudo-playlist, or null if this session can't read the library. */
+async function likedSongs(): Promise<PlaylistSummary | null> {
+  if (!hasScope('user-library-read')) {
+    showMessage('Log in again to see Liked Songs', 'info', { action: 'login', ms: 8000 });
+    return null;
+  }
+  try {
+    userId ??= (await getMe())?.id ?? null;
+    if (!userId) return null;
+    const total = await getLikedCount();
+    return { id: LIKED_ID, uri: `spotify:user:${userId}:collection`, name: '\u2665 Liked Songs', total };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 403) {
+      showMessage('Log in again to see Liked Songs', 'info', { action: 'login', ms: 8000 });
+      return null;
+    }
+    throw err;
+  }
+}
+
 export async function reloadPlaylists() {
   try {
-    const playlists = await getMyPlaylists();
+    forgetLiked();
+    const [liked, mine] = await Promise.all([likedSongs(), getMyPlaylists()]);
+    const playlists = liked ? [liked, ...mine] : mine;
     store.set({ playlists });
     const sel = store.get().selectedPlaylistId;
     if (sel && playlists.some((p) => p.id === sel)) await controls.selectPlaylist(sel);

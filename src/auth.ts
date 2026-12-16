@@ -22,6 +22,7 @@ const SCOPES = [
   'user-read-playback-state',
   'user-modify-playback-state',
   'playlist-read-private',
+  'user-library-read',
 ].join(' ');
 
 const KEY_TOKENS = 'wa.tokens';
@@ -38,6 +39,8 @@ interface Tokens {
   expires_at: number;
   /** The app that issued these tokens (refresh must use the same one). */
   client_id?: string;
+  /** Space-separated scopes Spotify granted (missing on sessions from older versions). */
+  scope?: string;
 }
 
 /** The session is unrecoverable (refresh rejected / login failed). User must log in again. */
@@ -124,6 +127,9 @@ function saveTokens(t: Tokens) {
 
 export const isLoggedIn = () => loadTokens() !== null;
 
+/** Whether the current session was granted `scope` (older sessions must log in again for new scopes). */
+export const hasScope = (scope: string) => !!loadTokens()?.scope?.split(' ').includes(scope);
+
 export async function login(): Promise<void> {
   const clientId = getClientId();
   if (!clientId) throw new AuthError('No Spotify app set up yet');
@@ -164,6 +170,7 @@ async function tokenRequest(body: Record<string, string>, previous?: Tokens): Pr
     // Spotify may or may not rotate the refresh token.
     refresh_token: json.refresh_token ?? previous?.refresh_token,
     expires_at: Date.now() + Number(json.expires_in ?? 3600) * 1000,
+    scope: json.scope ?? previous?.scope,
   };
 }
 
