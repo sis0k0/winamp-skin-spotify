@@ -127,14 +127,56 @@ export async function loadTracks(p: PlaylistSummary): Promise<PlaylistTrack[] | 
   return job;
 }
 
-const contains = (tracks: PlaylistTrack[] | null, uri: string) => !!tracks?.some((t) => t.uri === uri);
+/**
+ * "Same song" key: title without version suffixes like "(Remastered 2011)" or " - Single
+ * Version", plus the first artist. Lets a search pick match a different release of the song.
+ */
+export function songKey(t: Pick<PlaylistTrack, 'name' | 'artists'>): string {
+  const name = t.name
+    .toLowerCase()
+    .replace(/\s*[([].*?[)\]]/g, '')
+    .replace(/\s+-\s+.*$/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  const artist = t.artists.split(',')[0].toLowerCase().trim();
+  return `${name}|${artist}`;
+}
+
+/** Index in `tracks` of `track`: the exact URI, else the same song from another release. */
+export function findTrack(tracks: PlaylistTrack[] | null, track: PlaylistTrack): number {
+  if (!tracks) return -1;
+  const exact = tracks.findIndex((t) => t.uri === track.uri);
+  if (exact >= 0) return exact;
+  const key = songKey(track);
+  return tracks.findIndex((t) => t.playable && songKey(t) === key);
+}
+
+const containsUri = (tracks: PlaylistTrack[] | null, uri: string) => !!tracks?.some((t) => t.uri === uri);
 
 /**
- * The first of the user's playlists containing `uri`: the selected playlist, then Liked
- * Songs, then the rest in picker order. Returns its id, or null.
+ * The first of the user's playlists containing `track` (exact URI first, then the same song
+ * from another release): the selected playlist, then Liked Songs, then the rest in picker
+ * order. Returns its id, or null.
  */
-export async function findPlaylistFor(uri: string): Promise<string | null> {
+export async function findPlaylistFor(track: PlaylistTrack): Promise<string | null> {
+  const exact = await findExact(track.uri);
+  if (exact) return exact;
+  // Every readable playlist is loaded by now, so this pass makes no requests.
+  const s = store.get();
+  const ordered = [
+    ...s.playlists.filter((p) => p.id === s.selectedPlaylistId),
+    ...s.playlists.filter((p) => p.id !== s.selectedPlaylistId),
+  ];
+  for (const p of ordered) {
+    const tracks = p.id === s.selectedPlaylistId && s.tracks.length ? s.tracks : cachedTracks(p);
+    if (findTrack(tracks, track) >= 0) return p.id;
+  }
+  return null;
+}
+
+async function findExact(uri: string): Promise<string | null> {
   await restore();
+  const contains = containsUri;
   const s = store.get();
   if (s.selectedPlaylistId && contains(s.tracks, uri)) return s.selectedPlaylistId;
 

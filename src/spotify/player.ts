@@ -1,6 +1,6 @@
 import { AuthError, getAccessToken, hasClientId, isLoggedIn, login } from '../auth';
 import { clearMessage, LIKED_ID, persist, showMessage, store, type EqState, type PlaylistTrack, type Repeat, type State } from '../state';
-import { cachedTracks, findPlaylistFor, loadTracks } from './playlistIndex';
+import { cachedTracks, findPlaylistFor, findTrack, loadTracks } from './playlistIndex';
 import { ApiError, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
@@ -11,6 +11,28 @@ let player: Spotify.Player | null = null;
 let activated = false;
 /** Bumped on every search pick so a slow playlist lookup can't act on an older pick. */
 let searchPick = 0;
+
+/** Resolves true once the current track satisfies `ok`, false after 10 s or a newer pick. */
+function waitForTrack(ok: (t: State['track']) => boolean, pick: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let unsub: (() => void) | null = null;
+    const timer = window.setTimeout(() => done(false), 10_000);
+    function done(v: boolean) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsub?.();
+      resolve(v);
+    }
+    // subscribe() calls back immediately, possibly before `unsub` is assigned.
+    unsub = store.subscribe((s) => {
+      if (pick !== searchPick) done(false);
+      else if (ok(s.track)) done(true);
+    });
+    if (settled) unsub();
+  });
+}
 
 /**
  * What the SDK plays at: just the volume slider. The EQ (preamp included) only applies
@@ -367,39 +389,36 @@ export const controls = {
     if (!needReady() || !track.playable) return;
     const pick = ++searchPick;
     const playable = results.filter((t) => t.playable);
-    const started = Date.now();
     await controls.playUris(
       playable.map((t) => t.uri),
       Math.max(0, playable.findIndex((t) => t.uri === track.uri)),
     );
 
-    let id: string | null = null;
-    try {
-      id = await findPlaylistFor(track.uri);
-    } catch (err) {
-      console.warn('Playlist lookup failed', err);
-    }
+    const isPick = (t: State['track']) => !!t && (t.uri === track.uri || t.linkedUri === track.uri);
+    // Wait until Spotify reports the pick as playing: a cached lookup is faster than that, and
+    // the previous song still being "current" must not look like the user skipped.
+    const [id, started] = await Promise.all([
+      findPlaylistFor(track).catch((err) => {
+        console.warn('Playlist lookup failed', err);
+        return null;
+      }),
+      waitForTrack(isPick, pick),
+    ]);
     if (pick !== searchPick) return; // another song was picked meanwhile
     if (!id) {
       showMessage('Not in your playlists', 'info', { ms: 2000 });
       return;
     }
-
-    const playing = () => {
-      const t = store.get().track;
-      return !t || t.uri === track.uri || t.linkedUri === track.uri;
-    };
-    if (!playing()) return; // the song already ended or the user skipped
+    if (!started || !isPick(store.get().track)) return; // never started, ended, or skipped
     await controls.selectPlaylist(id);
     const st = store.get();
-    const index = st.selectedPlaylistId === id ? st.tracks.findIndex((t) => t.uri === track.uri) : -1;
+    const index = st.selectedPlaylistId === id ? findTrack(st.tracks, track) : -1;
     const pl = st.playlists.find((p) => p.id === id);
-    if (index < 0 || !pl || pick !== searchPick || !playing()) return;
+    if (index < 0 || !pl || pick !== searchPick || !isPick(st.track)) return;
     showMessage(`Playing from ${pl.name}`, 'info', { ms: 2500 });
     if (st.paused) return; // paused meanwhile: just show the playlist
-    // Same song, same spot, but now inside the playlist (state may lag right after starting).
-    const position = st.track ? st.positionMs : Date.now() - started;
-    const body = { context_uri: pl.uri, offset: { position: index }, position_ms: Math.round(position) };
+    // Same song, same spot, but now inside the playlist.
+    const body = { context_uri: pl.uri, offset: { position: index }, position_ms: Math.round(st.positionMs) };
     if (pl.id === LIKED_ID) {
       const uris = st.tracks.slice(index).filter((t) => t.playable).slice(0, 100).map((t) => t.uri);
       await startWithRetry(body, uris.length ? { uris, position_ms: body.position_ms } : undefined);
