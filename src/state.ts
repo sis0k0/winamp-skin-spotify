@@ -1,3 +1,4 @@
+import './customSkins'; // registers saved custom skins before the initial skin is resolved
 import { DEFAULT_SKIN, getSkin, type VisModeId } from './skins';
 
 export type Repeat = 'off' | 'context' | 'track';
@@ -103,6 +104,8 @@ export interface State {
   bigVis: BigVisState;
   /** SPOTIFY SETUP window (choose your own Spotify app / Client ID). */
   setupOpen: boolean;
+  /** CUSTOM SKIN BUILDER window. */
+  builderOpen: boolean;
   /** INVITE FRIENDS window. */
   inviteOpen: boolean;
 }
@@ -170,6 +173,7 @@ let state: State = {
   eqOpen: saved('wa.eqOpen', false),
   eqEngine: 'off',
   setupOpen: false,
+  builderOpen: false,
   inviteOpen: false,
   bigVis: { open: false, mode: 'auto', w: 400, h: 300, locked: false, ...saved<Partial<BigVisState>>('wa.bigVis', {}) },
 };

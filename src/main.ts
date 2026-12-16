@@ -2,6 +2,7 @@ import './styles/skin.css';
 import { getClientId, handleCallback, hasClientId, isLoggedIn, isValidClientId, joinInvitedApp, onAuthLost, scheduleRefresh } from './auth';
 import { getMe } from './spotify/api';
 import { mountSetup, toggleSetup } from './ui/setup';
+import { mountSkinBuilder } from './ui/skinBuilder';
 import { onRateLimit } from './spotify/api';
 import { controls, initPlayer, reportError } from './spotify/player';
 import { getSkin, applySkin } from './skins';
@@ -39,6 +40,7 @@ function mountUi() {
   if (!isWszSkin(store.get().skin)) applySkin(getSkin(store.get().skin));
   mountMainWindow(stage);
   mountSetup(stage);
+  mountSkinBuilder(stage);
   mountEqualizer(stage);
   mountPlaylist(stage);
   mountUnderBar(stage);
