@@ -10,7 +10,7 @@ import { getFrame } from './audioFrame';
 import type { MilkdropControls } from './modes/milkdrop';
 import { paletteFor, type VisMode } from './palette';
 
-const MODE_NAMES: Record<VisModeId, string> = {
+export const MODE_NAMES: Record<VisModeId, string> = {
   milkdrop: 'MilkDrop',
   milkdrop2: 'MilkDrop 2 (insane)',
   hyperspace: 'Hyperspace',

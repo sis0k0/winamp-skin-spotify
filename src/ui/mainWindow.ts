@@ -8,6 +8,8 @@ import { toggleBigVis } from '../vis/visWindow';
 import { openMarketplace } from '../market/open';
 import { onWszChange } from '../wsz/active';
 import { drawSkinTime, hasSkinDigits, setSkinText } from '../wsz/render';
+import { customSpecs, onCustomChange } from '../customSkins';
+import { toggleBuilder } from './skinBuilder';
 import { getSkin, SKINS, swatchGradient } from '../skins';
 import { mountVisualizer, VIS_H, VIS_W } from './visualizer';
 import prevIcon from '../assets/prev.svg?raw';
@@ -76,10 +78,10 @@ const html = /* html */ `
 
     <div class="skins">
       <span class="skins-label">SKIN</span>
-      ${SKINS.map(
-        (k) =>
-          `<button class="skin-swatch" data-skin="${k.id}" title="${k.name}" aria-label="${k.name} skin" style="--sw:${swatchGradient(k)}"></button>`,
-      ).join('')}
+      <button class="skin-page prev" title="Previous skins" aria-label="Previous skins">&lt;</button>
+      <span class="skin-list"></span>
+      <button class="skin-page next" title="More skins" aria-label="More skins">&gt;</button>
+      <button class="skin-new" title="Build your own skin" aria-label="Skin builder">+</button>
       <button class="toggle skins-more" title="Skin marketplace: thousands of classic skins, all free (M)">SKINS…</button>
       <span class="skin-name"></span>
     </div>
@@ -299,9 +301,62 @@ export function mountMainWindow(root: HTMLElement) {
     balanceSlider.render();
   });
 
-  win.querySelectorAll<HTMLElement>('.skin-swatch').forEach((b) =>
-    b.addEventListener('click', () => setSkin(b.dataset.skin!)),
-  );
+  // Skin selector: every skin (built-in, then custom) a few at a time; < > on the ends cycle through them.
+  const PAGE = 5;
+  let page = 0;
+  const skinList = $('.skin-list');
+  const allSkins = () => [...SKINS, ...customSpecs().map((c) => getSkin(c.id))];
+  const pageCount = () => Math.max(1, Math.ceil(allSkins().length / PAGE));
+  const renderSwatches = () => {
+    const all = allSkins();
+    page = Math.max(0, Math.min(pageCount() - 1, page));
+    const esc = (t: string) => t.replace(/[&<>"]/g, '');
+    skinList.innerHTML = all
+      .slice(page * PAGE, page * PAGE + PAGE)
+      .map(
+        (k) =>
+          `<button class="skin-swatch" data-skin="${k.id}" title="${esc(k.name)}" aria-label="${esc(k.name)} skin" style="--sw:${swatchGradient(k)}"></button>`,
+      )
+      .join('');
+    const single = pageCount() < 2;
+    win.querySelectorAll<HTMLButtonElement>('.skin-page').forEach((b) => {
+      b.disabled = single;
+      b.title = single ? 'All your skins are shown' : `Skins ${page + 1}/${pageCount()}`;
+    });
+    const active = store.get().skin;
+    skinList.querySelectorAll<HTMLElement>('.skin-swatch').forEach((b) => b.classList.toggle('active', b.dataset.skin === active));
+  };
+  /** Show the page that holds the given skin (if it is in the list). */
+  const showPageOf = (id: string) => {
+    const at = allSkins().findIndex((k) => k.id === id);
+    if (at < 0 || Math.floor(at / PAGE) === page) return false;
+    page = Math.floor(at / PAGE);
+    return true;
+  };
+  const turn = (dir: number) => {
+    page = (page + dir + pageCount()) % pageCount();
+    renderSwatches();
+  };
+  on('.skin-page.prev', () => turn(-1));
+  on('.skin-page.next', () => turn(1));
+  let lastSkin = '';
+  store.subscribe((s) => {
+    if (s.skin === lastSkin) return;
+    lastSkin = s.skin;
+    // Follow the active skin to its page (e.g. after saving one, or picking one elsewhere).
+    if (showPageOf(s.skin)) renderSwatches();
+  });
+  skinList.addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('.skin-swatch')?.dataset.skin;
+    if (id) setSkin(id);
+  });
+  on('.skin-new', () => toggleBuilder());
+  onCustomChange(() => {
+    showPageOf(store.get().skin);
+    renderSwatches();
+  });
+  showPageOf(store.get().skin);
+  renderSwatches();
 }
 
 export function toggleEq(force?: boolean) {
