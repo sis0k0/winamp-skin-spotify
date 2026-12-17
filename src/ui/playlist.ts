@@ -1,7 +1,7 @@
 import { hasScope } from '../auth';
 import { ApiError, getLikedCount, getMe, getMyPlaylists } from '../spotify/api';
 import { controls, reportError } from '../spotify/player';
-import { forgetLiked, warmIndex } from '../spotify/playlistIndex';
+import { forgetLiked } from '../spotify/playlistIndex';
 import { formatTime, LIKED_ID, showMessage, store, type PlaylistSummary, type PlaylistTrack, type State } from '../state';
 import { togglePlaylist } from './mainWindow';
 
@@ -285,8 +285,6 @@ export async function reloadPlaylists() {
     const sel = store.get().selectedPlaylistId;
     if (sel && playlists.some((p) => p.id === sel)) await controls.selectPlaylist(sel);
     else if (sel) await controls.selectPlaylist(null);
-    // Keep the playlist index current in the background so search picks find their playlist fast.
-    warmIndex();
   } catch (err) {
     reportError(err);
   }
