@@ -1,5 +1,5 @@
 import { LIKED_ID, store, type PlaylistSummary, type PlaylistTrack } from '../state';
-import { ApiError, getLikedTracks, getPlaylistTracks, isLiked } from './api';
+import { ApiError, getLikedTracks, getPlaylistTracks, isLiked, isRateLimited } from './api';
 
 /**
  * Cache of playlist tracks, used to find which of the user's playlists contains a song picked
@@ -13,8 +13,8 @@ interface Entry {
   tracks: PlaylistTrack[];
 }
 
-/** Playlists fetched at the same time (keeps lookups quick without hammering the API). */
-const CONCURRENCY = 4;
+/** Playlists a lookup fetches at the same time (low: Dev Mode apps have a small quota). */
+const CONCURRENCY = 2;
 const DB_NAME = 'wa-playlists';
 const STORE = 'tracks';
 
@@ -99,8 +99,11 @@ export function forgetLiked() {
   cache.delete(LIKED_ID);
 }
 
-/** Tracks of a playlist (cached), or null if Spotify won't let us read it. */
-export async function loadTracks(p: PlaylistSummary): Promise<PlaylistTrack[] | null> {
+/**
+ * Tracks of a playlist (cached), or null if Spotify won't let us read it. `background`
+ * requests are paced and give up on a rate limit (see `api()`).
+ */
+export async function loadTracks(p: PlaylistSummary, background = false): Promise<PlaylistTrack[] | null> {
   await restore();
   const hit = cachedTracks(p);
   if (hit) return hit;
@@ -108,7 +111,7 @@ export async function loadTracks(p: PlaylistSummary): Promise<PlaylistTrack[] | 
   const pending = inflight.get(p.id);
   if (pending) return pending;
 
-  const job = (p.id === LIKED_ID ? getLikedTracks() : getPlaylistTracks(p.id))
+  const job = (p.id === LIKED_ID ? getLikedTracks(background) : getPlaylistTracks(p.id, background))
     .then((tracks) => {
       const e = { id: p.id, snapshotId: p.snapshotId, tracks };
       cache.set(p.id, e);
@@ -202,7 +205,7 @@ async function findExact(uri: string): Promise<string | null> {
 
   // Fetch the rest a few at a time; the first match in picker order wins.
   const todo = others.filter((p) => !cachedTracks(p) && !denied.has(p.id));
-  for (let i = 0; i < todo.length; i += CONCURRENCY) {
+  for (let i = 0; i < todo.length && !isRateLimited(); i += CONCURRENCY) {
     const batch = todo.slice(i, i + CONCURRENCY);
     const lists = await Promise.all(batch.map((p) => loadTracks(p)));
     const hit = batch.find((_, j) => contains(lists[j], uri));
@@ -214,8 +217,9 @@ async function findExact(uri: string): Promise<string | null> {
 let warming: Promise<void> | null = null;
 
 /**
- * Bring the cache up to date in the background (called after playlists load), so lookups are
- * usually instant. Only new or changed playlists are fetched.
+ * Bring the cache up to date in the background (called when a search runs), so picking a
+ * result usually finds its playlist instantly. Only new or changed playlists are fetched,
+ * one paced request at a time; it stops at the first rate limit.
  */
 export function warmIndex() {
   warming ??= (async () => {
@@ -224,11 +228,10 @@ export function warmIndex() {
       const playlists = store.get().playlists.filter((p) => p.id !== LIKED_ID);
       prune(new Set(playlists.map((p) => p.id)));
       const todo = playlists.filter((p) => !cachedTracks(p) && !denied.has(p.id));
-      let next = 0;
-      const worker = async () => {
-        while (next < todo.length) await loadTracks(todo[next++]);
-      };
-      await Promise.all(Array.from({ length: Math.min(2, todo.length) }, worker));
+      for (const p of todo) {
+        if (isRateLimited()) break;
+        await loadTracks(p, true);
+      }
     } catch {
       // Rate limited or offline: stop warming; lookups load what they need on demand.
     } finally {

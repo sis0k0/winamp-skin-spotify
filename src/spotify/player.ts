@@ -1,7 +1,7 @@
 import { AuthError, getAccessToken, hasClientId, isLoggedIn, login } from '../auth';
 import { clearMessage, LIKED_ID, persist, showMessage, store, type EqState, type PlaylistTrack, type Repeat, type State } from '../state';
-import { cachedTracks, findPlaylistFor, findTrack, loadTracks } from './playlistIndex';
-import { ApiError, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
+import { cachedTracks, findPlaylistFor, findTrack, loadTracks, warmIndex } from './playlistIndex';
+import { ApiError, isRateLimited, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const PLAYER_NAME = 'Winamp';
@@ -406,7 +406,8 @@ export const controls = {
     ]);
     if (pick !== searchPick) return; // another song was picked meanwhile
     if (!id) {
-      showMessage('Not in your playlists', 'info', { ms: 2000 });
+      if (isRateLimited()) showMessage('Spotify rate limit - playing from search results', 'info', { ms: 4000 });
+      else showMessage('Not in your playlists', 'info', { ms: 2000 });
       return;
     }
     if (!started || !isPick(store.get().track)) return; // never started, ended, or skipped
@@ -439,6 +440,8 @@ export const controls = {
     if (!q) return;
     store.set({ searchView: 'results', searchResultsQuery: q, searchResults: [], searchLoading: true, searchHasMore: false });
     await loadSearchPage(q, 0);
+    // Then, slowly in the background, index playlists so picking a result can jump to its playlist.
+    warmIndex();
   },
 
   async searchMore() {

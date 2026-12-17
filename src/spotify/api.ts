@@ -23,6 +23,14 @@ export const onRateLimit = (cb: (seconds: number) => void) => rateLimitListeners
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** After a 429, no request goes out until this time (all callers share one quota). */
+let blockedUntil = 0;
+export const isRateLimited = () => Date.now() < blockedUntil;
+
+/** Background requests (playlist indexing) are spaced out so they never cause a 429. */
+const BACKGROUND_GAP_MS = 1500;
+let nextBackgroundAt = 0;
+
 function buildUrl(path: string, query?: Query): string {
   const url = new URL(path.startsWith('http') ? path : BASE + path);
   for (const [k, v] of Object.entries(query ?? {})) {
@@ -37,13 +45,27 @@ function buildUrl(path: string, query?: Query): string {
  */
 export async function api<T = unknown>(
   path: string,
-  opts: { method?: string; query?: Query; body?: unknown } = {},
+  opts: { method?: string; query?: Query; body?: unknown; background?: boolean } = {},
 ): Promise<T | null> {
   const url = buildUrl(path, opts.query);
   let forceRefresh = false;
   let rateLimitRetries = 0;
 
   for (;;) {
+    const wait = blockedUntil - Date.now();
+    if (wait > 0) {
+      // Background work gives up instead of queueing behind a rate limit; user actions wait
+      // if it's short.
+      if (opts.background || wait > 30_000) throw new ApiError(429, 'Rate limited', undefined, Math.ceil(wait / 1000));
+      await sleep(wait);
+    }
+    if (opts.background) {
+      const now = Date.now();
+      const at = Math.max(now, nextBackgroundAt);
+      nextBackgroundAt = at + BACKGROUND_GAP_MS;
+      if (at > now) await sleep(at - now);
+      if (isRateLimited()) continue;
+    }
     const token = await getAccessToken(forceRefresh);
     const res = await fetch(url, {
       method: opts.method ?? 'GET',
@@ -62,6 +84,8 @@ export async function api<T = unknown>(
 
     if (res.status === 429) {
       const seconds = Number(res.headers.get('Retry-After')) || 5;
+      blockedUntil = Math.max(blockedUntil, Date.now() + seconds * 1000);
+      if (opts.background) throw new ApiError(429, 'Rate limited', undefined, seconds);
       for (const cb of rateLimitListeners) cb(seconds);
       if (rateLimitRetries++ < MAX_RATE_LIMIT_RETRIES && seconds <= 30) {
         await sleep(seconds * 1000);
@@ -87,11 +111,11 @@ export async function api<T = unknown>(
 }
 
 /** Follow `next` links of a paging object, collecting `items`. */
-async function paginate<T>(path: string, query: Query, max: number): Promise<T[]> {
+async function paginate<T>(path: string, query: Query, max: number, background = false): Promise<T[]> {
   const out: T[] = [];
   let next: string | null = buildUrl(path, query);
   while (next && out.length < max) {
-    const page: { items: T[]; next: string | null } | null = await api(next);
+    const page: { items: T[]; next: string | null } | null = await api(next, { background });
     if (!page) break;
     out.push(...page.items);
     next = page.next;
@@ -115,19 +139,20 @@ export async function getMyPlaylists(): Promise<PlaylistSummary[]> {
     }));
 }
 
-export async function getPlaylistTracks(id: string): Promise<PlaylistTrack[]> {
+export async function getPlaylistTracks(id: string, background = false): Promise<PlaylistTrack[]> {
   const entries = await paginate<any>(
     `/playlists/${encodeURIComponent(id)}/items`,
     { limit: 50, additional_types: 'track,episode' },
     5000,
+    background,
   );
   // Newer responses put the track under `item` (`track` may be a boolean flag).
   return entries.map((e) => toTrack(e?.item ?? (typeof e?.track === 'object' ? e.track : null), !!e?.is_local));
 }
 
 /** The user's Liked Songs (newest first), capped like playlists. */
-export async function getLikedTracks(): Promise<PlaylistTrack[]> {
-  const entries = await paginate<any>('/me/tracks', { limit: 50 }, 5000);
+export async function getLikedTracks(background = false): Promise<PlaylistTrack[]> {
+  const entries = await paginate<any>('/me/tracks', { limit: 50 }, 5000, background);
   return entries.map((e) => toTrack(e?.track ?? null));
 }
 
