@@ -3,9 +3,9 @@ import { ApiError, getLikedTracks, getPlaylistTracks, isLiked, isRateLimited } f
 
 /**
  * Cache of playlist tracks, used to find which of the user's playlists contains a song picked
- * from search. Entries are reused while the playlist's `snapshot_id` is unchanged and are kept
- * in IndexedDB, so after the first visit only changed playlists are fetched again. Liked Songs
- * has no snapshot id: it is cached in memory only, until RELOAD calls `forgetLiked()`.
+ * from search and to avoid re-downloading playlists. Entries are reused while the playlist's
+ * `snapshot_id` is unchanged (Liked Songs: count + newest add time, see `getLikedSummary`) and
+ * are kept in IndexedDB, so after the first visit only changed playlists are fetched again.
  */
 interface Entry {
   id: string;
@@ -13,7 +13,7 @@ interface Entry {
   tracks: PlaylistTrack[];
 }
 
-/** Playlists a lookup fetches at the same time (low: Dev Mode apps have a small quota). */
+/** Playlists a lookup waits on at once (requests are still paced one at a time by `api()`). */
 const CONCURRENCY = 2;
 const DB_NAME = 'wa-playlists';
 const STORE = 'tracks';
@@ -59,7 +59,7 @@ function restore(): Promise<void> {
 }
 
 function save(e: Entry) {
-  if (e.id === LIKED_ID || !e.snapshotId) return;
+  if (!e.snapshotId) return;
   db().then((d) => {
     try {
       d?.transaction(STORE, 'readwrite').objectStore(STORE).put(e);
@@ -71,7 +71,8 @@ function save(e: Entry) {
 
 /** Drop persisted playlists that no longer exist. */
 function prune(keep: Set<string>) {
-  for (const id of cache.keys()) if (id !== LIKED_ID && !keep.has(id)) cache.delete(id);
+  keep.add(LIKED_ID);
+  for (const id of cache.keys()) if (!keep.has(id)) cache.delete(id);
   db().then((d) => {
     if (!d) return;
     const req = d.transaction(STORE, 'readwrite').objectStore(STORE).getAllKeys();
@@ -86,17 +87,12 @@ function prune(keep: Set<string>) {
 
 // ---- Lookup ----
 
-const fresh = (p: PlaylistSummary, e: Entry | undefined) =>
-  !!e && (p.id === LIKED_ID || (!!p.snapshotId && e.snapshotId === p.snapshotId));
+const fresh = (p: PlaylistSummary, e: Entry | undefined) => !!e && !!p.snapshotId && e.snapshotId === p.snapshotId;
 
 /** Cached tracks for a playlist, if still current. */
 export function cachedTracks(p: PlaylistSummary): PlaylistTrack[] | null {
   const e = cache.get(p.id);
   return fresh(p, e) ? e!.tracks : null;
-}
-
-export function forgetLiked() {
-  cache.delete(LIKED_ID);
 }
 
 /**
@@ -194,20 +190,22 @@ async function findExact(uri: string): Promise<string | null> {
     if (!cached && !cachedHit) {
       try {
         inLiked = await isLiked(uri);
-      } catch {
-        // Endpoint unavailable: fall back to scanning the list itself.
-        inLiked = contains(await loadTracks(liked), uri);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 429) throw err;
+        // Endpoint unavailable: fall back to scanning the list itself (paced).
+        inLiked = contains(await loadTracks(liked, true), uri);
       }
     }
     if (inLiked) return LIKED_ID;
   }
   if (cachedHit) return cachedHit.id;
 
-  // Fetch the rest a few at a time; the first match in picker order wins.
+  // Fetch the rest as paced background requests (the song is already playing, so there's no
+  // rush); the first match in picker order wins.
   const todo = others.filter((p) => !cachedTracks(p) && !denied.has(p.id));
   for (let i = 0; i < todo.length && !isRateLimited(); i += CONCURRENCY) {
     const batch = todo.slice(i, i + CONCURRENCY);
-    const lists = await Promise.all(batch.map((p) => loadTracks(p)));
+    const lists = await Promise.all(batch.map((p) => loadTracks(p, true)));
     const hit = batch.find((_, j) => contains(lists[j], uri));
     if (hit) return hit.id;
   }

@@ -1,7 +1,6 @@
 import { hasScope } from '../auth';
-import { ApiError, getLikedCount, getMe, getMyPlaylists } from '../spotify/api';
+import { ApiError, getLikedSummary, getMe, getMyPlaylists } from '../spotify/api';
 import { controls, reportError } from '../spotify/player';
-import { forgetLiked } from '../spotify/playlistIndex';
 import { formatTime, LIKED_ID, showMessage, store, type PlaylistSummary, type PlaylistTrack, type State } from '../state';
 import { togglePlaylist } from './mainWindow';
 
@@ -76,7 +75,13 @@ export function mountPlaylist(root: HTMLElement) {
 
   win.querySelector('.tb-close')!.addEventListener('click', () => togglePlaylist(false));
   win.querySelector('.pl-refresh')!.addEventListener('click', () => reloadPlaylists());
-  select.addEventListener('change', () => controls.selectPlaylist(select.value || null));
+  // Debounced: arrowing through the picker fires a change per step, and each would download
+  // a whole playlist.
+  let selectTimer: number | undefined;
+  select.addEventListener('change', () => {
+    clearTimeout(selectTimer);
+    selectTimer = window.setTimeout(() => controls.selectPlaylist(select.value || null), 400);
+  });
 
   // ---- Search box ----
   const runSearch = () => controls.search(input.value);
@@ -254,8 +259,6 @@ export function mountPlaylist(root: HTMLElement) {
   });
 }
 
-let userId: string | null = null;
-
 /** Liked Songs as a pseudo-playlist, or null if this session can't read the library. */
 async function likedSongs(): Promise<PlaylistSummary | null> {
   if (!hasScope('user-library-read')) {
@@ -263,10 +266,10 @@ async function likedSongs(): Promise<PlaylistSummary | null> {
     return null;
   }
   try {
-    userId ??= (await getMe())?.id ?? null;
+    const userId = (await getMe())?.id;
     if (!userId) return null;
-    const total = await getLikedCount();
-    return { id: LIKED_ID, uri: `spotify:user:${userId}:collection`, name: '\u2665 Liked Songs', total };
+    const { total, snapshotId } = await getLikedSummary();
+    return { id: LIKED_ID, uri: `spotify:user:${userId}:collection`, name: '\u2665 Liked Songs', total, snapshotId };
   } catch (err) {
     if (err instanceof ApiError && err.status === 403) {
       showMessage('Log in again to see Liked Songs', 'info', { action: 'login', ms: 8000 });
@@ -278,7 +281,6 @@ async function likedSongs(): Promise<PlaylistSummary | null> {
 
 export async function reloadPlaylists() {
   try {
-    forgetLiked();
     const [liked, mine] = await Promise.all([likedSongs(), getMyPlaylists()]);
     const playlists = liked ? [liked, ...mine] : mine;
     store.set({ playlists });

@@ -23,9 +23,33 @@ export const onRateLimit = (cb: (seconds: number) => void) => rateLimitListeners
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** After a 429, no request goes out until this time (all callers share one quota). */
-let blockedUntil = 0;
+/**
+ * After a 429, no request goes out until this time (all callers share one quota). Persisted,
+ * so reloading the page during a long block doesn't send requests that extend it.
+ */
+const KEY_BLOCKED = 'wa.rateLimitedUntil';
+let blockedUntil = Number(localStorage.getItem(KEY_BLOCKED)) || 0;
 export const isRateLimited = () => Date.now() < blockedUntil;
+function block(seconds: number) {
+  blockedUntil = Math.max(blockedUntil, Date.now() + seconds * 1000);
+  try {
+    localStorage.setItem(KEY_BLOCKED, String(blockedUntil));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** "45s", "12m", "2h 18m". */
+export function formatWait(seconds: number): string {
+  const s = Math.max(1, Math.ceil(seconds));
+  if (s < 60) return `${s}s`;
+  const m = Math.ceil(s / 60);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** Foreground pagination: pages after the first few are spaced out to avoid bursts. */
+const BURST_PAGES = 4;
+const PAGE_GAP_MS = 300;
 
 /** Background requests (playlist indexing) are spaced out so they never cause a 429. */
 const BACKGROUND_GAP_MS = 1500;
@@ -84,7 +108,7 @@ export async function api<T = unknown>(
 
     if (res.status === 429) {
       const seconds = Number(res.headers.get('Retry-After')) || 5;
-      blockedUntil = Math.max(blockedUntil, Date.now() + seconds * 1000);
+      block(seconds);
       if (opts.background) throw new ApiError(429, 'Rate limited', undefined, seconds);
       for (const cb of rateLimitListeners) cb(seconds);
       if (rateLimitRetries++ < MAX_RATE_LIMIT_RETRIES && seconds <= 30) {
@@ -114,7 +138,8 @@ export async function api<T = unknown>(
 async function paginate<T>(path: string, query: Query, max: number, background = false): Promise<T[]> {
   const out: T[] = [];
   let next: string | null = buildUrl(path, query);
-  while (next && out.length < max) {
+  for (let n = 0; next && out.length < max; n++) {
+    if (!background && n >= BURST_PAGES) await sleep(PAGE_GAP_MS);
     const page: { items: T[]; next: string | null } | null = await api(next, { background });
     if (!page) break;
     out.push(...page.items);
@@ -156,10 +181,14 @@ export async function getLikedTracks(background = false): Promise<PlaylistTrack[
   return entries.map((e) => toTrack(e?.track ?? null));
 }
 
-/** How many Liked Songs the user has. */
-export async function getLikedCount(): Promise<number> {
-  const json = await api<{ total?: number }>('/me/tracks', { query: { limit: 1 } });
-  return json?.total ?? 0;
+/**
+ * How many Liked Songs the user has, plus a snapshot (count + newest add time) that changes
+ * whenever songs are liked or unliked, so cached Liked Songs can be reused.
+ */
+export async function getLikedSummary(): Promise<{ total: number; snapshotId: string }> {
+  const json = await api<{ total?: number; items?: { added_at?: string }[] }>('/me/tracks', { query: { limit: 1 } });
+  const total = json?.total ?? 0;
+  return { total, snapshotId: `${total}:${json?.items?.[0]?.added_at ?? ''}` };
 }
 
 /** Whether a track (by URI) is in Liked Songs. */
@@ -195,7 +224,14 @@ export async function searchTracks(q: string, offset = 0): Promise<{ tracks: Pla
 }
 
 /** The logged-in user; a cheap way to check that the account is allowed to use this app. */
-export const getMe = () => api<{ id: string; display_name?: string; product?: string }>('/me');
+let me: Promise<{ id: string; display_name?: string; product?: string } | null> | null = null;
+export const getMe = () => {
+  me ??= api<{ id: string; display_name?: string; product?: string }>('/me').catch((err) => {
+    me = null;
+    throw err;
+  });
+  return me;
+};
 
 export const transferPlayback = (deviceId: string, play = false) =>
   api('/me/player', { method: 'PUT', body: { device_ids: [deviceId], play } });
