@@ -1,7 +1,7 @@
 import { AuthError, getAccessToken, hasClientId, isLoggedIn, login } from '../auth';
 import { clearMessage, LIKED_ID, persist, showMessage, store, type EqState, type PlaylistTrack, type Repeat, type State } from '../state';
 import { cachedTracks, findPlaylistFor, findTrack, loadTracks, warmIndex } from './playlistIndex';
-import { ApiError, isRateLimited, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
+import { ApiError, formatWait, isRateLimited, searchTracks, SEARCH_PAGE, setRepeat, setShuffle, startPlayback, transferPlayback } from './api';
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const PLAYER_NAME = 'Winamp';
@@ -93,7 +93,8 @@ export function reportError(err: unknown) {
       showMessage("Your account isn't on this app's user list - click to use your own Spotify app", 'error', { action: 'setup' });
       store.set({ setupOpen: true });
     } else if (err.status === 429) {
-      showMessage(`Rate limited - try again in ${err.retryAfter ?? 5}s`, 'info', { ms: 5000 });
+      const wait = err.retryAfter ?? 5;
+      showMessage(`Spotify rate limit - try again in ${formatWait(wait)}`, wait > 30 ? 'error' : 'info', { ms: wait > 30 ? 0 : 5000 });
     } else if (err.status === 404 && (err.reason === 'NO_ACTIVE_DEVICE' || /device/i.test(err.message))) {
       showMessage('No active device - reconnecting...', 'info');
       reconnect();
